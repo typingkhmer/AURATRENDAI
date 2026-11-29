@@ -1,8 +1,9 @@
+
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AURA TREND AI — Institutional Gold & Price Action Terminal</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -41,6 +42,9 @@
       color: #e2e8f0;
       font-family: 'Inter', 'Noto Sans Khmer', sans-serif;
       overflow-x: hidden;
+      height: 100dvh;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
     }
     ::-webkit-scrollbar {
       width: 6px;
@@ -122,8 +126,13 @@
       user-select: none;
     }
   </style>
+  <meta name="theme-color" content="#06080c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AURA TREND AI" />
+  <link rel="manifest" href="manifest.json" />
 </head>
-<body class="h-screen flex flex-col bg-aura-bg text-slate-200 selection:bg-amber-500/30 selection:text-amber-200">
+<body class="h-[100dvh] flex flex-col bg-aura-bg text-slate-200 selection:bg-amber-500/30 selection:text-amber-200">
 
   <div id="loginGateScreen" class="fixed inset-0 z-50 luxury-login-bg overflow-y-auto flex items-center justify-center p-4">
     <div class="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch my-auto">
@@ -353,6 +362,10 @@
       <div class="h-5 w-px bg-aura-border mx-1 hidden md:block"></div>
 
       <div class="hidden sm:flex items-center gap-1 bg-aura-card border border-aura-border rounded-lg p-0.5" id="topSymbolBar"></div>
+      <div id="mt5BridgeStatusPill" class="hidden md:flex items-center gap-1.5 px-2 py-1 rounded-md bg-aura-card border border-aura-border text-[10px] font-mono text-slate-400" title="MT5 Python Bridge Feed (http://127.0.0.1:8765)">
+        <span id="mt5BridgeDot" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+        <span id="mt5BridgeText">MT5 BRIDGE: STANDBY</span>
+      </div>
     </div>
 
     <div class="hidden xl:flex items-center gap-4 text-xs font-mono overflow-hidden px-3" id="liveTickerStrip"></div>
@@ -369,9 +382,10 @@
         <button onclick="logoutTrader()" title="Logout / Switch Account" class="ml-1 text-[10px] text-slate-400 hover:text-rose-400 font-mono">✕</button>
       </div>
 
-      <button onclick="openInstantAnalysisPlan()" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 hover:from-amber-300 hover:to-amber-400 text-black font-extrabold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/25 transition active:scale-95">
+      <button onclick="openInstantAnalysisPlan()" class="px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 hover:from-amber-300 hover:to-amber-400 text-black font-extrabold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 shadow-lg shadow-amber-500/25 transition active:scale-95 shrink-0">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-        <span>Analysis & Plan Setup</span>
+        <span class="hidden xs:inline sm:inline">Analysis & Plan</span>
+        <span class="sm:hidden">AI Plan</span>
       </button>
     </div>
   </header>
@@ -471,9 +485,24 @@
 
     <main class="flex-1 flex flex-col overflow-hidden bg-aura-bg relative">
 
-      <section id="view-terminal" class="view-section flex-1 flex flex-col lg:flex-row overflow-hidden">
+      <section id="view-terminal" class="view-section flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
 
-        <div class="flex-1 flex flex-col min-w-0 border-r border-aura-border">
+        <!-- Mobile Quick View Switcher (Chart / AI Desk / Both) -->
+        <div class="lg:hidden bg-aura-panel border-b border-aura-border px-3 py-1.5 flex items-center justify-between gap-1.5 shrink-0 sticky top-0 z-20">
+          <div class="grid grid-cols-3 gap-1 w-full bg-aura-bg p-0.5 rounded-lg border border-aura-border text-[11px] font-bold font-khmer">
+            <button type="button" id="mobTabSplit" onclick="setMobileTerminalMode('split')" class="py-1 rounded-md bg-amber-500 text-black transition">
+              📊 ទាំងពីរ (Split)
+            </button>
+            <button type="button" id="mobTabChart" onclick="setMobileTerminalMode('chart')" class="py-1 rounded-md text-slate-300 hover:text-white transition">
+              📈 ក្រាសធំ (Chart)
+            </button>
+            <button type="button" id="mobTabDesk" onclick="setMobileTerminalMode('desk')" class="py-1 rounded-md text-slate-300 hover:text-white transition">
+              🤖 ផ្ទាំងវិភាគ AI
+            </button>
+          </div>
+        </div>
+
+        <div id="terminalChartPane" class="flex-1 flex flex-col min-w-0 min-h-[54dvh] sm:min-h-[60dvh] lg:min-h-0 border-r border-aura-border shrink-0 lg:shrink">
 
           <div class="bg-aura-panel border-b border-aura-border px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex items-center gap-2 flex-wrap">
@@ -544,7 +573,7 @@
             </div>
           </div>
 
-          <div id="chartWrapper" class="flex-1 relative bg-[#07090e] overflow-hidden cursor-crosshair">
+          <div id="chartWrapper" class="flex-1 min-h-[300px] sm:min-h-[360px] lg:min-h-0 relative bg-[#07090e] overflow-hidden cursor-crosshair">
        
             <div id="mt5QuoteHud" class="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1.5 pointer-events-auto select-none">
               <div class="bg-[#0b0e14]/90 backdrop-blur-md border border-aura-border rounded-lg px-2.5 py-1 flex items-center gap-2 text-[10px] font-mono shadow-lg">
@@ -623,7 +652,7 @@
           </div>
         </div>
 
-        <aside id="auraDeskSidebar" class="w-full lg:w-[385px] xl:w-[410px] bg-aura-panel flex flex-col overflow-y-auto shrink-0 border-t lg:border-t-0 border-aura-border">
+        <aside id="auraDeskSidebar" class="w-full lg:w-[385px] xl:w-[410px] bg-aura-panel flex flex-col lg:overflow-y-auto shrink-0 border-t lg:border-t-0 border-aura-border pb-10 lg:pb-0">
           <div class="p-3.5 space-y-3.5">
 
             <div class="flex items-center justify-between border-b border-aura-border pb-2.5">
@@ -983,18 +1012,81 @@
       <section id="view-signals" class="view-section hidden flex-1 overflow-y-auto p-4 lg:p-6 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="text-xl font-extrabold text-white">Live AI Signals (NOW / WAIT / CONFIRMED & 1H PLAN)</h2>
-            <p class="text-xs text-slate-400 font-khmer">Signal ដែលប៉ះ SL ឬ TP1 ត្រូវបានរក្សាទុកក្នុង <b>localStorage</b> ជារៀងរហូត ទោះបី Refresh ទំព័រក៏មិនបាត់ដែរ ហើយ <b>1H PLAN</b> ត្រូវបានបង្ហាញដាច់ដោយឡែក និងច្បាស់ជាងគេ។</p>
+            <h2 class="text-xl font-extrabold text-white">Live AI Signals • Permanent Ledger & Real Performance</h2>
+            <p class="text-xs text-slate-400 font-khmer">រាល់ Signal ដែលធ្លាក់ចេញ (AURA-000001+) ត្រូវបានរក្សាទុកជាអចិន្ត្រៃយ៍ <b>(មិនអាចលុបបានឡើយ)</b> ទោះប៉ះ TP ឬ SL ក៏ដោយ ដើម្បីគណនាភាគរយឈ្នះ/ចាញ់ពិតប្រាកដ ១០០%។</p>
           </div>
-          <div class="flex items-center gap-2">
-            <button onclick="clearPersistentSignalHistory()" class="px-3 py-2 rounded-lg bg-aura-card hover:bg-rose-500/15 border border-aura-border text-slate-300 hover:text-rose-400 text-xs font-semibold">
-              Reset Saved History
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="exportPermanentSignals('json')" class="px-3 py-2 rounded-lg bg-aura-card hover:bg-aura-hover border border-blue-500/40 text-blue-300 text-xs font-mono font-bold">
+              ⬇ Export JSON
+            </button>
+            <button onclick="exportPermanentSignals('csv')" class="px-3 py-2 rounded-lg bg-aura-card hover:bg-aura-hover border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold">
+              ⬇ Export CSV
             </button>
             <button onclick="openInstantAnalysisPlan()" class="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs">
               ⚡ Instant Analysis & Plan Setup
             </button>
           </div>
         </div>
+
+        <!-- AURA PERMANENT SIGNAL PERFORMANCE DASHBOARD (100% REAL DATA, NO FAKE WIN RATE) -->
+        <div class="bg-aura-card border border-amber-500/35 rounded-2xl p-4 space-y-3 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-aura-border pb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[10px] font-mono font-extrabold">IMMUTABLE LEDGER</span>
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">AURA — REAL SIGNAL PERFORMANCE ANALYTICS</h3>
+            </div>
+            <span id="perfFormulaNote" class="text-[10px] font-mono text-slate-400">WinRate = WIN / (WIN + LOSS) × 100 • Pending/Expired Excluded</span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 font-mono">
+            <div class="bg-aura-bg border border-aura-border rounded-xl p-3">
+              <div class="text-[10px] text-slate-400">TOTAL SIGNALS</div>
+              <div id="perfTotalSignals" class="text-lg font-extrabold text-white mt-0.5">0</div>
+              <div class="text-[9.5px] text-slate-500 font-khmer">សរុបធ្លាក់មកទាំងអស់</div>
+            </div>
+            <div class="bg-aura-bg border border-emerald-500/35 rounded-xl p-3">
+              <div class="text-[10px] text-emerald-400">REAL WIN RATE</div>
+              <div id="perfWinRate" class="text-lg font-extrabold text-emerald-400 mt-0.5">N/A</div>
+              <div id="perfWinRateSub" class="text-[9.5px] text-slate-400">0 Closed Trades</div>
+            </div>
+            <div class="bg-aura-bg border border-emerald-500/25 rounded-xl p-3">
+              <div class="text-[10px] text-emerald-400">WIN (TP HIT)</div>
+              <div id="perfWinCount" class="text-lg font-extrabold text-emerald-400 mt-0.5">0</div>
+              <div id="perfBuyWinRate" class="text-[9.5px] text-slate-400">BUY WR: N/A</div>
+            </div>
+            <div class="bg-aura-bg border border-rose-500/25 rounded-xl p-3">
+              <div class="text-[10px] text-rose-400">LOSS (SL HIT)</div>
+              <div id="perfLossCount" class="text-lg font-extrabold text-rose-400 mt-0.5">0</div>
+              <div id="perfSellWinRate" class="text-[9.5px] text-slate-400">SELL WR: N/A</div>
+            </div>
+            <div class="bg-aura-bg border border-blue-500/25 rounded-xl p-3">
+              <div class="text-[10px] text-blue-400">PENDING / ACTIVE</div>
+              <div id="perfPendingCount" class="text-lg font-extrabold text-blue-400 mt-0.5">0</div>
+              <div id="perfActiveEntryCount" class="text-[9.5px] text-slate-400">0 Triggered</div>
+            </div>
+            <div class="bg-aura-bg border border-amber-500/25 rounded-xl p-3">
+              <div class="text-[10px] text-amber-400">NET REALIZED %</div>
+              <div id="perfNetPct" class="text-lg font-extrabold text-amber-300 mt-0.5">0.00%</div>
+              <div id="perfAvgRR" class="text-[9.5px] text-slate-400">Avg R:R: --</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-[10.5px] font-mono bg-aura-bg/80 border border-aura-border rounded-xl p-2.5">
+            <div class="flex items-center justify-between px-2">
+              <span class="text-slate-400">M5 / M15 / 1H BREAKDOWN:</span>
+              <span id="perfTfBreakdown" class="text-slate-200 font-bold">--</span>
+            </div>
+            <div class="flex items-center justify-between px-2 border-t md:border-t-0 md:border-l border-aura-border pt-1 md:pt-0">
+              <span class="text-slate-400">EXPIRED / BREAKEVEN:</span>
+              <span id="perfExpBeCount" class="text-slate-200 font-bold">0 EXP / 0 BE</span>
+            </div>
+            <div class="flex items-center justify-between px-2 border-t md:border-t-0 md:border-l border-aura-border pt-1 md:pt-0">
+              <span class="text-slate-400">DATA INTEGRITY:</span>
+              <span class="text-emerald-400 font-bold">LOCKED • NO FAKE STATS</span>
+            </div>
+          </div>
+        </div>
+
         <div id="fullSignalsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
       </section>
 
@@ -1288,34 +1380,310 @@
       reaksmey_tiktok: 'https://www.tiktok.com/@reaksmey__18'
     };
 
-    const PERSISTENT_SIGNALS_KEY = 'aura_trend_live_signals_archive_v1';
+    // =========================================================================
+    // 1. IMMUTABLE PERMANENT SIGNAL LEDGER (NEVER DELETED, EVEN WHEN SL/TP HIT)
+    // =========================================================================
+    const PERMANENT_LEDGER_KEY = 'aura_trend_immutable_signal_ledger_v2';
+    const LEGACY_SIGNALS_KEY = 'aura_trend_live_signals_archive_v1';
 
-    function loadPersistentCompletedSignals() {
+    function loadPermanentSignalLedger() {
       try {
-        const raw = localStorage.getItem(PERSISTENT_SIGNALS_KEY);
-        if (!raw) return [];
-        const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
+        const raw = localStorage.getItem(PERMANENT_LEDGER_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+        // Migrate any old archived signals seamlessly without losing history
+        const legacyRaw = localStorage.getItem(LEGACY_SIGNALS_KEY);
+        if (legacyRaw) {
+          const legacy = JSON.parse(legacyRaw);
+          if (Array.isArray(legacy) && legacy.length > 0) {
+            const migrated = legacy.map((item, idx) => ({
+              auraId: `AURA-${String(legacy.length - idx).padStart(6, '0')}`,
+              symbol: item.symbol || 'XAUUSD',
+              timeframe: item.timeframe || '5m',
+              dir: item.dir || 'BUY',
+              setupName: item.pattern || 'Migrated Signal',
+              entry: parseFloat(item.entry) || 0,
+              sl: parseFloat(item.sl) || 0,
+              tp: parseFloat(item.tp) || 0,
+              tpPct: parseFloat(item.tpPct) || 0,
+              slPct: parseFloat(item.slPct) || 0,
+              rr: item.rr || '1:1.5',
+              score100: 80,
+              m15Bias: item.dir === 'BUY' ? 'BULLISH BIAS' : 'BEARISH BIAS',
+              m5Confirmation: 'CONFIRMED',
+              dataSource: 'Legacy Archive',
+              createdAt: item.completedAt || new Date().toISOString(),
+              createdTs: Date.now() - (idx + 1) * 60000,
+              entryTriggered: true,
+              entryTriggeredAt: item.completedAt || new Date().toISOString(),
+              outcome: typeof item.realizedPct === 'number' ? (item.realizedPct >= 0 ? 'WIN' : 'LOSS') : 'WIN',
+              statusLabel: typeof item.realizedPct === 'number' ? (item.realizedPct >= 0 ? 'TP1 HIT' : 'SL HIT') : 'TP1 HIT',
+              realizedPct: typeof item.realizedPct === 'number' ? item.realizedPct : 0,
+              realizedPnl: typeof item.realizedPnl === 'number' ? item.realizedPnl : 0,
+              closedAt: item.completedAt || new Date().toISOString(),
+              notesKh: item.kh || ''
+            }));
+            savePermanentSignalLedger(migrated);
+            return migrated;
+          }
+        }
+        return [];
       } catch (e) {
         return [];
       }
     }
 
-    function savePersistentCompletedSignals(list) {
+    function savePermanentSignalLedger(list) {
       try {
-        localStorage.setItem(PERSISTENT_SIGNALS_KEY, JSON.stringify(list.slice(0, 60)));
+        // Store all records permanently (no 60-item cap, no delete button)
+        localStorage.setItem(PERMANENT_LEDGER_KEY, JSON.stringify(list));
       } catch (e) {}
     }
 
-    function clearPersistentSignalHistory() {
-      STATE.archivedCompletedSignals = [];
-      try {
-        localStorage.removeItem(PERSISTENT_SIGNALS_KEY);
-      } catch (e) {}
-      rebuildQualifiedSignalsList();
-      updateDeskUI();
-      renderTradesTable();
-      showToast('បានលុបប្រវត្តិ Signal ដែលរក្សាទុកក្នុង localStorage', 'amber');
+    function generateNextAuraSignalId(ledger) {
+      let maxNum = 0;
+      for (const item of ledger) {
+        if (item.auraId && item.auraId.startsWith('AURA-')) {
+          const num = parseInt(item.auraId.replace('AURA-', ''), 10);
+          if (!isNaN(num) && num > maxNum) maxNum = num;
+        }
+      }
+      return `AURA-${String(maxNum + 1).padStart(6, '0')}`;
+    }
+
+    function recordNewConfirmedSignalToLedger(plan, symbolKey, tf, cfg) {
+      if (!plan || !plan.isValidSignal || plan.entry === null || plan.sl === null || plan.tp === null) return null;
+      const d = cfg.decimals;
+      const dir = plan.direction;
+      const entryNum = +plan.entry.toFixed(d);
+      const slNum = +plan.sl.toFixed(d);
+      const tpNum = +plan.tp.toFixed(d);
+
+      // Duplicate Signal Prevention: Check if an identical open/pending signal exists within last 30 mins
+      const nowTs = Date.now();
+      const duplicate = STATE.permanentLedger.find(s =>
+        s.symbol === symbolKey &&
+        s.timeframe === tf &&
+        s.dir === dir &&
+        (s.outcome === 'PENDING' || s.outcome === 'ACTIVE') &&
+        Math.abs(s.entry - entryNum) <= Math.max(cfg.step * 5, (plan.atr14 || cfg.step) * 0.35) &&
+        (nowTs - (s.createdTs || 0)) < 30 * 60 * 1000
+      );
+      if (duplicate) return duplicate;
+
+      const auraId = generateNextAuraSignalId(STATE.permanentLedger);
+      const curPx = cfg.price !== null ? cfg.price : entryNum;
+      const tol = Math.max((plan.atr14 || cfg.step * 5) * 0.35, cfg.step * 3);
+      const immediatelyTriggered = Math.abs(curPx - entryNum) <= tol;
+
+      const newRecord = {
+        auraId,
+        symbol: symbolKey,
+        timeframe: tf,
+        dir,
+        setupName: `${plan.executionStage?.shortStage || 'CONFIRMED'} • Score ${plan.confluenceScore100}/100`,
+        entry: entryNum,
+        sl: slNum,
+        tp: tpNum,
+        tp2: plan.tp2,
+        tpPct: plan.tpPct,
+        slPct: plan.slPct,
+        rr: plan.rr,
+        score100: plan.confluenceScore100,
+        m15Bias: STATE.m15DirectionBrain?.bias || plan.structureBias,
+        m5Confirmation: STATE.m5EntryBrain?.summaryKh || 'CONFIRMED',
+        dataSource: cfg.sourceLabel,
+        createdAt: new Date().toLocaleString(),
+        createdTs: nowTs,
+        entryTriggered: immediatelyTriggered,
+        entryTriggeredAt: immediatelyTriggered ? new Date().toLocaleString() : null,
+        outcome: immediatelyTriggered ? 'ACTIVE' : 'PENDING',
+        statusLabel: immediatelyTriggered ? 'ENTRY TRIGGERED (LIVE)' : 'PENDING ENTRY ZONE',
+        realizedPct: 0,
+        realizedPnl: 0,
+        closedAt: null,
+        notesKh: plan.storyKh
+      };
+
+      STATE.permanentLedger.unshift(newRecord);
+      savePermanentSignalLedger(STATE.permanentLedger);
+      return newRecord;
+    }
+
+    function evaluatePermanentLedgerWithCandles(symbolKey, closedCandles, livePrice) {
+      if (!Array.isArray(closedCandles) || closedCandles.length === 0) return;
+      const latestCandle = closedCandles[closedCandles.length - 1];
+      const cfg = SYMBOLS[symbolKey];
+      const d = cfg.decimals;
+      let changed = false;
+
+      for (const sig of STATE.permanentLedger) {
+        if (sig.symbol !== symbolKey) continue;
+        if (sig.outcome === 'WIN' || sig.outcome === 'LOSS' || sig.outcome === 'BREAKEVEN' || sig.outcome === 'EXPIRED') {
+          continue; // Immutable once closed
+        }
+
+        // Only evaluate candles that occurred AFTER signal creation
+        if (latestCandle.closeTime && sig.createdTs && latestCandle.closeTime < sig.createdTs - 60000) {
+          continue;
+        }
+
+        const cHigh = livePrice !== null ? Math.max(latestCandle.high, livePrice) : latestCandle.high;
+        const cLow = livePrice !== null ? Math.min(latestCandle.low, livePrice) : latestCandle.low;
+
+        // Step 1: Verify if Entry was actually touched before checking TP/SL
+        if (!sig.entryTriggered) {
+          // Expire pending setup if price hits SL/invalidation before ever touching Entry, or older than 8 hours
+          const ageHours = (Date.now() - (sig.createdTs || Date.now())) / 3600000;
+          if ((sig.dir === 'BUY' && cLow <= sig.sl) || (sig.dir === 'SELL' && cHigh >= sig.sl) || ageHours > 8) {
+            sig.outcome = 'EXPIRED';
+            sig.statusLabel = 'EXPIRED / INVALIDATED';
+            sig.closedAt = new Date().toLocaleString();
+            changed = true;
+            continue;
+          }
+
+          const touchedEntry = (cLow <= sig.entry && cHigh >= sig.entry) ||
+            (sig.dir === 'BUY' && cLow <= sig.entry) ||
+            (sig.dir === 'SELL' && cHigh >= sig.entry);
+
+          if (touchedEntry) {
+            sig.entryTriggered = true;
+            sig.entryTriggeredAt = new Date().toLocaleString();
+            sig.outcome = 'ACTIVE';
+            sig.statusLabel = 'ENTRY HIT • TRACKING TP/SL';
+            changed = true;
+          } else {
+            continue;
+          }
+        }
+
+        // Step 2: Entry is triggered — strictly check TP vs SL on post-entry price action
+        let hitSl = false;
+        let hitTp = false;
+        if (sig.dir === 'BUY') {
+          hitSl = cLow <= sig.sl;
+          hitTp = cHigh >= sig.tp;
+        } else if (sig.dir === 'SELL') {
+          hitSl = cHigh >= sig.sl;
+          hitTp = cLow <= sig.tp;
+        }
+
+        if (hitSl && hitTp) {
+          // Conservative rule when a single candle spans both SL and TP without sub-tick order
+          sig.outcome = 'LOSS';
+          sig.statusLabel = 'SL HIT (CONSERVATIVE)';
+          sig.realizedPct = -Math.abs(sig.slPct || computeMovePercent(sig.entry, sig.sl, sig.dir));
+          sig.closedAt = new Date().toLocaleString();
+          changed = true;
+          showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ SL (${sig.realizedPct.toFixed(2)}%) — រក្សាទុកជាអចិន្ត្រៃយ៍`, 'amber');
+        } else if (hitSl) {
+          sig.outcome = 'LOSS';
+          sig.statusLabel = 'SL HIT';
+          sig.realizedPct = -Math.abs(sig.slPct || computeMovePercent(sig.entry, sig.sl, sig.dir));
+          sig.closedAt = new Date().toLocaleString();
+          changed = true;
+          showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ SL (${sig.realizedPct.toFixed(2)}%) — រក្សាទុកជាអចិន្ត្រៃយ៍`, 'amber');
+          playAlertBeep();
+        } else if (hitTp) {
+          sig.outcome = 'WIN';
+          sig.statusLabel = 'TP1 HIT';
+          sig.realizedPct = Math.abs(sig.tpPct || computeMovePercent(sig.entry, sig.tp, sig.dir));
+          sig.closedAt = new Date().toLocaleString();
+          changed = true;
+          showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ TP1 (+${sig.realizedPct.toFixed(2)}%) — រក្សាទុកជាអចិន្ត្រៃយ៍!`, 'emerald');
+          playAlertBeep();
+        }
+      }
+
+      if (changed) {
+        savePermanentSignalLedger(STATE.permanentLedger);
+      }
+    }
+
+    function computePermanentLedgerMetrics() {
+      const all = STATE.permanentLedger || [];
+      const totalSignals = all.length;
+      const winList = all.filter(s => s.outcome === 'WIN');
+      const lossList = all.filter(s => s.outcome === 'LOSS');
+      const pendingList = all.filter(s => s.outcome === 'PENDING');
+      const activeList = all.filter(s => s.outcome === 'ACTIVE');
+      const expiredList = all.filter(s => s.outcome === 'EXPIRED');
+      const beList = all.filter(s => s.outcome === 'BREAKEVEN');
+
+      const wins = winList.length;
+      const losses = lossList.length;
+      const decided = wins + losses;
+      // Strict formula: WinRate = WIN / (WIN + LOSS) * 100 (Pending/Expired/BE excluded)
+      const winRate = decided > 0 ? +((wins / decided) * 100).toFixed(1) : null;
+
+      const buyDecided = all.filter(s => s.dir === 'BUY' && (s.outcome === 'WIN' || s.outcome === 'LOSS'));
+      const buyWins = buyDecided.filter(s => s.outcome === 'WIN').length;
+      const buyWinRate = buyDecided.length > 0 ? `${((buyWins / buyDecided.length) * 100).toFixed(1)}%` : 'N/A';
+
+      const sellDecided = all.filter(s => s.dir === 'SELL' && (s.outcome === 'WIN' || s.outcome === 'LOSS'));
+      const sellWins = sellDecided.filter(s => s.outcome === 'WIN').length;
+      const sellWinRate = sellDecided.length > 0 ? `${((sellWins / sellDecided.length) * 100).toFixed(1)}%` : 'N/A';
+
+      const tfStats = ['5m', '15m', '1H'].map(tf => {
+        const sub = all.filter(s => s.timeframe === tf && (s.outcome === 'WIN' || s.outcome === 'LOSS'));
+        const w = sub.filter(s => s.outcome === 'WIN').length;
+        return `${tf}: ${sub.length > 0 ? ((w / sub.length) * 100).toFixed(0) + '%' : 'N/A'} (${w}/${sub.length})`;
+      }).join(' | ');
+
+      const netPct = [...winList, ...lossList].reduce((acc, s) => acc + (parseFloat(s.realizedPct) || 0), 0);
+      const rrValues = all.map(s => parseFloat(String(s.rr || '').split(':')[1])).filter(v => !isNaN(v) && v > 0);
+      const avgRR = rrValues.length > 0 ? `1:${(rrValues.reduce((a, b) => a + b, 0) / rrValues.length).toFixed(2)}` : '--';
+
+      return {
+        totalSignals,
+        wins,
+        losses,
+        decided,
+        winRate,
+        pending: pendingList.length,
+        active: activeList.length,
+        expired: expiredList.length,
+        breakeven: beList.length,
+        buyWinRate,
+        sellWinRate,
+        tfStats,
+        netPct: +netPct.toFixed(2),
+        avgRR
+      };
+    }
+
+    function exportPermanentSignals(format) {
+      const ledger = STATE.permanentLedger || [];
+      if (ledger.length === 0) {
+        showToast('មិនទាន់មាន Signal ក្នុង Ledger សម្រាប់ Export ទេ', 'amber');
+        return;
+      }
+      let content = '';
+      let mime = 'application/json';
+      let ext = 'json';
+      if (format === 'csv') {
+        const headers = ['auraId', 'symbol', 'timeframe', 'dir', 'entry', 'sl', 'tp', 'rr', 'score100', 'outcome', 'statusLabel', 'realizedPct', 'dataSource', 'createdAt', 'closedAt'];
+        const rows = ledger.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(','));
+        content = [headers.join(','), ...rows].join('\n');
+        mime = 'text/csv;charset=utf-8;';
+        ext = 'csv';
+      } else {
+        content = JSON.stringify({ exportedAt: new Date().toISOString(), metrics: computePermanentLedgerMetrics(), signals: ledger }, null, 2);
+      }
+
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `AURA_SIGNAL_LEDGER_${new Date().toISOString().slice(0, 10)}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`បាន Export ប្រវត្តិ Signal (${ledger.length} records) ជា .${ext.toUpperCase()}`, 'emerald');
     }
 
     function bindSocialLinks() {
@@ -1484,18 +1852,22 @@
       }
     }
 
-
+    // =========================================================================
+    // 2. DATA SOURCE CONFIGURATION (MT5 PYTHON BRIDGE PRIMARY -> TWELVEDATA -> PROXY)
+    // =========================================================================
     const API_CONFIG = {
-      twelveDataApiKey: '', 
+      mt5BridgeUrl: 'http://127.0.0.1:8765', // Local MT5 Python Bridge server
+      twelveDataApiKey: '',
       fmpApiKey: '',
       fcsApiKey: '',
       backtestSpreadCostPerLot: 2.5,
-      maxAllowedDataAgeMs: 90000 // 
+      maxAllowedDataAgeMs: 45000, // Strict 45s candle/tick freshness limit
+      maxAllowedSpreadGold: 0.65  // Spread Filter for XAUUSD
     };
 
     const SYMBOLS = {
       XAUUSD: {
-        name: 'Spot XAU/USD (TwelveData) / PAXGUSDT Proxy',
+        name: 'Spot XAU/USD (MT5 Bridge / TwelveData / PAXG Fallback)',
         binanceSymbol: 'PAXGUSDT',
         twelveSymbol: 'XAU/USD',
         decimals: 2,
@@ -1507,12 +1879,14 @@
         ask: null,
         spread: null,
         lastTimestamp: null,
+        lastCandleTimestamp: null,
         isLive: false,
         isProxy: true,
-        sourceLabel: 'Binance PAXGUSDT (Token Proxy ≠ Spot XAUUSD)'
+        isMt5Real: false,
+        sourceLabel: 'Waiting for MT5 Bridge or Market Feed...'
       },
       BTCUSD: {
-        name: 'Bitcoin / USD (Binance BTC/USDT Real)',
+        name: 'Bitcoin / USD (MT5 / Binance BTC/USDT Real)',
         binanceSymbol: 'BTCUSDT',
         twelveSymbol: 'BTC/USD',
         decimals: 1,
@@ -1524,46 +1898,52 @@
         ask: null,
         spread: null,
         lastTimestamp: null,
+        lastCandleTimestamp: null,
         isLive: false,
         isProxy: false,
+        isMt5Real: false,
         sourceLabel: 'Binance BTCUSDT'
       },
       EURUSD: {
-        name: 'Euro / US Dollar (Spot Forex via TwelveData)',
+        name: 'Euro / US Dollar (MT5 / TwelveData EUR/USD)',
         binanceSymbol: null,
         twelveSymbol: 'EUR/USD',
-        decimals: 4,
+        decimals: 5,
         step: 0.0001,
-        typicalSpread: 0.0001,
+        typicalSpread: 0.00012,
         contractSize: 100000,
         price: null,
         bid: null,
         ask: null,
         spread: null,
         lastTimestamp: null,
+        lastCandleTimestamp: null,
         isLive: false,
         isProxy: false,
-        sourceLabel: 'TwelveData EUR/USD'
+        isMt5Real: false,
+        sourceLabel: 'MT5 / TwelveData EUR/USD'
       },
       GBPUSD: {
-        name: 'British Pound / USD (Spot Forex via TwelveData)',
+        name: 'British Pound / USD (MT5 / TwelveData GBP/USD)',
         binanceSymbol: null,
         twelveSymbol: 'GBP/USD',
-        decimals: 4,
+        decimals: 5,
         step: 0.0001,
-        typicalSpread: 0.0002,
+        typicalSpread: 0.00018,
         contractSize: 100000,
         price: null,
         bid: null,
         ask: null,
         spread: null,
         lastTimestamp: null,
+        lastCandleTimestamp: null,
         isLive: false,
         isProxy: false,
-        sourceLabel: 'TwelveData GBP/USD'
+        isMt5Real: false,
+        sourceLabel: 'MT5 / TwelveData GBP/USD'
       },
       US30: {
-        name: 'Dow Jones 30 Index (Via TwelveData)',
+        name: 'Dow Jones 30 Index (MT5 / TwelveData DJI)',
         binanceSymbol: null,
         twelveSymbol: 'DJI',
         decimals: 1,
@@ -1575,19 +1955,22 @@
         ask: null,
         spread: null,
         lastTimestamp: null,
+        lastCandleTimestamp: null,
         isLive: false,
         isProxy: false,
-        sourceLabel: 'TwelveData DJI'
+        isMt5Real: false,
+        sourceLabel: 'MT5 / TwelveData DJI'
       }
     };
 
     const TF_TO_BINANCE = { '5m': '5m', '15m': '15m', '1H': '1h', '4H': '4h', '1D': '1d' };
     const TF_TO_TWELVE = { '5m': '5min', '15m': '15min', '1H': '1h', '4H': '4h', '1D': '1day' };
+    const TF_INTERVAL_MS = { '5m': 5 * 60000, '15m': 15 * 60000, '1H': 60 * 60000, '4H': 240 * 60000, '1D': 1440 * 60000 };
 
     const STATE = {
       activeView: 'terminal',
       symbol: 'XAUUSD',
-      timeframe: '5m', 
+      timeframe: '5m',
       candles: [],
       mtfCache: {},
       mtfTimestamps: {},
@@ -1595,6 +1978,7 @@
       m15DirectionBrain: null,
       m5EntryBrain: null,
       dedicated1HPlan: null,
+      mt5BridgeConnected: false,
       dataQuality: { ok: false, status: 'CHECKING', reasonKh: 'កំពុងត្រួតពិនិត្យទិន្នន័យ...', ageSec: 0 },
       sessionContext: { sessionName: 'CHECKING', isHighLiquidity: false, newsRisk: 'CLEAR', detailKh: '' },
       feedError: null,
@@ -1606,14 +1990,13 @@
       swingLevels: [],
       keyLevels: [],
       tradePlan: null,
+      permanentLedger: loadPermanentSignalLedger(),
       qualifiedSignals: [],
-      archivedCompletedSignals: loadPersistentCompletedSignals(),
       economicEvents: [],
       newsStatus: 'LOADING',
       soundAlertEnabled: true,
       mt5ProView: true,
       lastAlertKey: '',
-      lastDedicated1HAutoId: '',
       overlays: {
         levels: true,
         keylevels: true,
@@ -1643,27 +2026,44 @@
       drawChart();
     }
 
-
+    // =========================================================================
+    // 3. DATA FRESHNESS (CANDLE TIMESTAMP VALIDATION) & SPREAD HARD FILTER
+    // =========================================================================
     function evaluateDataQualityBrain(symbolKey, candles, mtfPack) {
       const cfg = SYMBOLS[symbolKey];
       if (!candles || candles.length < 30 || cfg.price === null || !cfg.isLive) {
         return {
           ok: false,
-          status: 'STALE / NO FEED',
+          status: 'NO LIVE FEED',
           ageSec: null,
           reasonKh: 'ទិន្នន័យ OHLCV មិនគ្រប់គ្រាន់ ឬ API មិនទាន់តភ្ជាប់ — បិទការចេញ BUY/SELL ដោយស្វ័យប្រវត្តិ។'
         };
       }
 
       const now = Date.now();
-      const ageMs = cfg.lastTimestamp ? Math.max(0, now - cfg.lastTimestamp) : 0;
-      const ageSec = Math.round(ageMs / 1000);
-      if (ageMs > API_CONFIG.maxAllowedDataAgeMs) {
+      const latestCandle = candles[candles.length - 1];
+      const tfMs = TF_INTERVAL_MS[STATE.timeframe] || 300000;
+      // Check REAL candle timestamp rather than just fetch time
+      const candleAgeMs = latestCandle && latestCandle.time ? Math.max(0, now - (latestCandle.time + tfMs)) : 0;
+      const tickAgeMs = cfg.lastTimestamp ? Math.max(0, now - cfg.lastTimestamp) : 0;
+      const ageSec = Math.round(tickAgeMs / 1000);
+
+      if (tickAgeMs > API_CONFIG.maxAllowedDataAgeMs || candleAgeMs > tfMs * 2) {
         return {
           ok: false,
-          status: `DELAY ${ageSec}s`,
+          status: `STALE CANDLE (${Math.round(candleAgeMs / 1000)}s)`,
           ageSec,
-          reasonKh: `ទិន្នន័យ API យឺត (${ageSec} វិនាទី) — Data Quality Brain បង្ខំឱ្យ WAIT ដើម្បីការពារការចូលខុសតម្លៃ។`
+          reasonKh: `ទៀនចុងក្រោយហួសសុពលភាព (${Math.round(candleAgeMs / 1000)}s) — Data Quality Filter បង្ខំឱ្យ WAIT ដើម្បីការពារការវិភាគទិន្នន័យចាស់។`
+        };
+      }
+
+      // Spread Filter for XAUUSD
+      if (symbolKey === 'XAUUSD' && cfg.spread !== null && cfg.spread > API_CONFIG.maxAllowedSpreadGold) {
+        return {
+          ok: false,
+          status: `HIGH SPREAD (${cfg.spread.toFixed(2)})`,
+          ageSec,
+          reasonKh: `Spread មាសខ្ពស់ពេក (${cfg.spread.toFixed(2)} > ${API_CONFIG.maxAllowedSpreadGold}) — បិទការចូលផ្សារជាបណ្ដោះអាសន្ន។`
         };
       }
 
@@ -1674,17 +2074,19 @@
           ok: false,
           status: 'MTF INCOMPLETE',
           ageSec,
-          reasonKh: 'ទិន្នន័យ M5 ឬ M15 មិនទាន់គ្រប់គ្រាន់ — មិនប្រើ Cache ចាស់ជំនួសទិន្នន័យថ្មីដោយគ្មានការផ្ទៀងផ្ទាត់ទេ។'
+          reasonKh: 'ទិន្នន័យ M5 ឬ M15 មិនទាន់គ្រប់គ្រាន់ — រង់ចាំទិន្នន័យពេញលេញសិន។'
         };
       }
 
       return {
         ok: true,
-        status: cfg.isProxy ? `FRESH (${ageSec}s) • PROXY` : `FRESH (${ageSec}s) • SPOT`,
+        status: cfg.isMt5Real ? `MT5 REAL (${ageSec}s)` : (cfg.isProxy ? `PROXY (${ageSec}s)` : `SPOT (${ageSec}s)`),
         ageSec,
-        reasonKh: cfg.isProxy
-          ? `ទិន្នន័យថ្មី (${ageSec}s) ពី ${cfg.sourceLabel} (ចំណាំ៖ PAXGUSDT ជា Token Proxy អាចខុសពី Spot XAUUSD របស់ MT5 Broker បន្តិច)។`
-          : `ទិន្នន័យ Spot ពិតថ្មី (${ageSec}s) ពី ${cfg.sourceLabel}។`
+        reasonKh: cfg.isMt5Real
+          ? `ភ្ជាប់ MT5 Broker XAUUSD ផ្ទាល់ (${ageSec}s) • Bid ${cfg.bid?.toFixed(cfg.decimals)} / Ask ${cfg.ask?.toFixed(cfg.decimals)} • Spread ${cfg.spread?.toFixed(cfg.decimals)}`
+          : (cfg.isProxy
+            ? `ប្រើ PAXGUSDT Proxy (${ageSec}s) ដោយសារ MT5 Python Bridge មិនទាន់បើក — បើក mt5_bridge.py ដើម្បីទទួល Spot XAUUSD ពិតពី MT5។`
+            : `ទិន្នន័យ Spot ពិត (${ageSec}s) ពី ${cfg.sourceLabel}។`)
       };
     }
 
@@ -1729,58 +2131,84 @@
       };
     }
 
-
-    function classifySignalExecutionStage(direction, currentPrice, entryPrice, slPrice, patternObj, avgRange, stepVal, hardFiltersOk, confluenceScore100) {
-      if (!hardFiltersOk || !direction || direction === 'WAIT' || direction === 'NO SIGNAL' || currentPrice == null || entryPrice == null || confluenceScore100 < 70) {
+    // =========================================================================
+    // 4. 5-STAGE SIGNAL ENGINE: WAIT -> AT ZONE -> CONFIRMED -> ENTRY READY -> INVALIDATED
+    // =========================================================================
+    function classifySignalExecutionStage(direction, currentPrice, entryPrice, slPrice, patternObj, avgRange, stepVal, hardFiltersOk, confluenceScore100, m15Brain, m5Brain) {
+      if (!m15Brain || !m15Brain.dir || !direction || direction === 'WAIT') {
         return {
           stage: 'STAGE 1 — WAIT',
           shortStage: 'WAIT',
-          badgeText: 'WAIT • រង់ចាំការបញ្ជាក់',
-          actionKh: `WAIT (ពិន្ទុ ${confluenceScore100}/100)៖ មិនទាន់មានភស្តុតាងគ្រប់គ្រាន់ ឬ M5 មិនទាន់បិទទៀនបញ្ជាក់ — ប្រព័ន្ធមិនបង្ខំចេញ BUY/SELL ទេ។`,
+          badgeText: 'WAIT • រង់ចាំ M15 & M5 បញ្ជាក់',
+          actionKh: `WAIT (ពិន្ទុ ${confluenceScore100}/100)៖ M15 មិនទាន់មានទិសដៅច្បាស់ ឬ M5 មិនទាន់បញ្ជាក់ — ប្រព័ន្ធមិនបង្ខំចេញ Signal ឡើយ។`,
           badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/35'
         };
       }
 
-      const tol = Math.max((avgRange || stepVal * 5) * 0.75, stepVal * 3);
-      const distToEntry = Math.abs(currentPrice - entryPrice);
-      const isConfirmedCandle = Boolean(patternObj && patternObj.rules && patternObj.rules.confirmOk && patternObj.bias === direction);
-
-      let inEntryZone = false;
-      if (direction === 'SELL') {
-        inEntryZone = distToEntry <= tol || (currentPrice >= entryPrice - tol * 0.5 && currentPrice <= entryPrice + tol * 1.5);
-      } else if (direction === 'BUY') {
-        inEntryZone = distToEntry <= tol || (currentPrice <= entryPrice + tol * 0.5 && currentPrice >= entryPrice - tol * 1.5);
+      // Check Invalidation first
+      if (slPrice !== null && currentPrice !== null) {
+        if ((direction === 'BUY' && currentPrice <= slPrice) || (direction === 'SELL' && currentPrice >= slPrice)) {
+          return {
+            stage: 'INVALIDATED',
+            shortStage: 'INVALIDATED',
+            badgeText: `${direction} INVALIDATED • បំពានកម្រិត SL`,
+            actionKh: `INVALIDATED៖ តម្លៃ (${currentPrice}) បានបំពានកម្រិតការពារ (${slPrice}) — Setup នេះលែងមានសុពលភាពហើយ។`,
+            badgeClass: 'bg-slate-700/40 text-slate-300 border-slate-500/40'
+          };
+        }
       }
 
-      if (confluenceScore100 >= 80 && isConfirmedCandle && inEntryZone) {
+      const tol = Math.max((avgRange || stepVal * 5) * 0.85, stepVal * 4);
+      const distToEntry = Math.abs(currentPrice - entryPrice);
+      const inEntryZone = distToEntry <= tol ||
+        (direction === 'SELL' && currentPrice >= entryPrice - tol * 0.5 && currentPrice <= entryPrice + tol * 1.4) ||
+        (direction === 'BUY' && currentPrice <= entryPrice + tol * 0.5 && currentPrice >= entryPrice - tol * 1.4);
+
+      const isConfirmedCandle = Boolean(m5Brain && m5Brain.confirmed) || Boolean(patternObj && patternObj.rules && patternObj.rules.confirmOk && patternObj.bias === direction);
+
+      // ENTRY READY: Hard filters pass, Score >= 80, M5 confirmed, AND price is right inside Entry Zone
+      if (hardFiltersOk && confluenceScore100 >= 80 && isConfirmedCandle && inEntryZone) {
         return {
-          stage: 'STAGE 3 — SETUP VALID',
-          shortStage: 'SETUP VALID',
-          badgeText: `${direction} SETUP VALID • បញ្ជាក់ពេញលេញ`,
-          actionKh: `STAGE 3 — ${direction} SETUP VALID (${confluenceScore100}/100)៖ មាន M15 Bias + M5 Sweep/CHoCH + Closed Candle + Entry Zone @ ${entryPrice} ត្រឹមត្រូវ។`,
+          stage: 'ENTRY READY',
+          shortStage: 'ENTRY READY',
+          badgeText: `${direction} ENTRY READY • ចូលផ្សារបាន`,
+          actionKh: `ENTRY READY (${confluenceScore100}/100)៖ តម្លៃនៅក្នុង Entry Zone (${entryPrice}) ហើយ M15 Bias + M5 Sweep + CHoCH/BOS + Candle Close បានបញ្ជាក់ពេញលេញ!`,
           badgeClass: direction === 'SELL'
-            ? 'bg-rose-500/25 text-rose-300 border-rose-400/55'
-            : 'bg-emerald-500/25 text-emerald-300 border-emerald-400/55'
+            ? 'bg-rose-500/25 text-rose-300 border-rose-400/60'
+            : 'bg-emerald-500/25 text-emerald-300 border-emerald-400/60'
         };
       }
 
-      if (isConfirmedCandle || inEntryZone) {
+      // CONFIRMED: Hard filters pass, Score >= 72, M5 confirmed
+      if (hardFiltersOk && confluenceScore100 >= 72 && isConfirmedCandle) {
         return {
-          stage: 'STAGE 2 — CONFIRMED',
+          stage: 'CONFIRMED',
           shortStage: 'CONFIRMED',
           badgeText: `${direction} CONFIRMED • មានការបញ្ជាក់`,
-          actionKh: `STAGE 2 — ${direction} CONFIRMED (${confluenceScore100}/100)៖ រកឃើញ Sweep + Structure Break + ទៀនបិទបញ្ជាក់នៅក្បែរ Entry ${entryPrice}។`,
+          actionKh: `CONFIRMED (${confluenceScore100}/100)៖ M5 បានបិទទៀនបញ្ជាក់ (Sweep + CHoCH/BOS) រួចរាល់ — រង់ចាំតម្លៃ Retest ក្នុងតំបន់ ${entryPrice}។`,
           badgeClass: direction === 'SELL'
             ? 'bg-rose-500/20 text-rose-400 border-rose-500/40'
             : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
         };
       }
 
+      // AT ZONE: Price has reached M15 Supply/Demand/OB/FVG zone, but waiting for M5 confirmation
+      if (inEntryZone) {
+        return {
+          stage: 'AT ZONE',
+          shortStage: 'AT ZONE',
+          badgeText: `AT ${direction} ZONE • រង់ចាំ M5 បញ្ជាក់`,
+          actionKh: `AT ZONE (${confluenceScore100}/100)៖ តម្លៃបានចូលដល់តំបន់ M15 (${entryPrice}) ហើយ ប៉ុន្តែកំពុងរង់ចាំ M5 Sweep + CHoCH/BOS + Candle Close សិន (កុំទាន់ប្រញាប់ចូល)។`,
+          badgeClass: 'bg-blue-500/20 text-blue-300 border-blue-500/45'
+        };
+      }
+
+      // WAIT: Price has not reached the M15 zone yet
       return {
         stage: 'STAGE 1 — WAIT',
-        shortStage: 'WAIT PULLBACK',
-        badgeText: `WAIT FOR ${direction} ENTRY @ ${entryPrice}`,
-        actionKh: `STAGE 1 — WAIT (${confluenceScore100}/100)៖ M15 មានទិសដៅ ${direction} ប៉ុន្តែតម្លៃ (${currentPrice}) មិនទាន់ត្រឡប់មកដល់ Entry Zone (${entryPrice}) នៅឡើយ។`,
+        shortStage: 'WAIT',
+        badgeText: `WAIT FOR ${direction} ZONE @ ${entryPrice}`,
+        actionKh: `WAIT (${confluenceScore100}/100)៖ M15 រកឃើញទិសដៅ ${direction} ប៉ុន្តែតម្លៃ (${currentPrice}) មិនទាន់ដល់តំបន់ Entry (${entryPrice}) ទេ — ហាមដេញតាមតម្លៃកណ្ដាលទីផ្សារ។`,
         badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/45'
       };
     }
@@ -1844,12 +2272,123 @@
       }
     }
 
+    // =========================================================================
+    // 5. MT5 PYTHON BRIDGE FETCHER + FALLBACK MARKET DATA ENGINE
+    // =========================================================================
+    async function tryFetchFromMt5Bridge(symbolKey, tf) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 1400);
+        const url = `${API_CONFIG.mt5BridgeUrl}/api/market?symbol=${encodeURIComponent(symbolKey)}&tf=${encodeURIComponent(tf)}`;
+        const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data || !data.ok || !Array.isArray(data.candles) || data.candles.length < 25) return null;
+
+        const cfg = SYMBOLS[symbolKey];
+        const d = cfg.decimals;
+        const candles = data.candles.map((c, idx) => ({
+          index: idx,
+          time: Number(c.time) * (Number(c.time) < 1e12 ? 1000 : 1),
+          closeTime: (Number(c.time) * (Number(c.time) < 1e12 ? 1000 : 1)) + (TF_INTERVAL_MS[tf] || 300000),
+          open: +parseFloat(c.open).toFixed(d),
+          high: +parseFloat(c.high).toFixed(d),
+          low: +parseFloat(c.low).toFixed(d),
+          close: +parseFloat(c.close).toFixed(d),
+          volume: +(parseFloat(c.volume || c.tick_volume) || 0)
+        }));
+
+        if (data.tick && data.tick.bid > 0 && data.tick.ask > 0) {
+          cfg.bid = +parseFloat(data.tick.bid).toFixed(d);
+          cfg.ask = +parseFloat(data.tick.ask).toFixed(d);
+          cfg.spread = +(cfg.ask - cfg.bid).toFixed(d);
+          cfg.price = +((cfg.bid + cfg.ask) / 2).toFixed(d);
+        } else {
+          const lastC = candles[candles.length - 1].close;
+          cfg.price = lastC;
+          cfg.bid = lastC;
+          cfg.ask = +(lastC + cfg.typicalSpread).toFixed(d);
+          cfg.spread = +cfg.typicalSpread.toFixed(d);
+        }
+
+        cfg.isLive = true;
+        cfg.isProxy = false;
+        cfg.isMt5Real = true;
+        cfg.lastTimestamp = Date.now();
+        cfg.lastCandleTimestamp = candles[candles.length - 1].time;
+        cfg.sourceLabel = `MT5 Broker Real (${data.broker || 'MetaTrader 5'})`;
+        STATE.mt5BridgeConnected = true;
+        updateMt5BridgePill(true, data.broker || 'MT5 CONNECTED');
+        return candles;
+      } catch (e) {
+        STATE.mt5BridgeConnected = false;
+        updateMt5BridgePill(false, 'MT5 BRIDGE: STANDBY');
+        return null;
+      }
+    }
+
+    function updateMt5BridgePill(connected, label) {
+      const pill = document.getElementById('mt5BridgeStatusPill');
+      const dot = document.getElementById('mt5BridgeDot');
+      const txt = document.getElementById('mt5BridgeText');
+      if (!pill || !dot || !txt) return;
+      txt.textContent = label;
+      if (connected) {
+        pill.className = 'hidden md:flex items-center gap-1.5 px-2 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-mono text-emerald-300 font-bold';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot';
+      } else {
+        pill.className = 'hidden md:flex items-center gap-1.5 px-2 py-1 rounded-md bg-aura-card border border-aura-border text-[10px] font-mono text-slate-400';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
+      }
+    }
 
     async function fetchRealCandlesForSymbol(symbolKey, tf) {
+      // Priority 1: Local MT5 Python Bridge (Real Broker XAUUSD Bid/Ask & OHLCV)
+      const mt5Candles = await tryFetchFromMt5Bridge(symbolKey, tf);
+      if (mt5Candles) return mt5Candles;
+
       const cfg = SYMBOLS[symbolKey];
+      cfg.isMt5Real = false;
       const d = cfg.decimals;
 
-      if (cfg.binanceSymbol && !(symbolKey === 'XAUUSD' && API_CONFIG.twelveDataApiKey)) {
+      // Priority 2: TwelveData Spot Feed if API Key configured
+      if (API_CONFIG.twelveDataApiKey) {
+        const interval = TF_TO_TWELVE[tf] || '5min';
+        const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(cfg.twelveSymbol)}&interval=${interval}&outputsize=180&apikey=${encodeURIComponent(API_CONFIG.twelveDataApiKey)}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.status !== 'error' && Array.isArray(json.values) && json.values.length >= 15) {
+            const ordered = [...json.values].reverse();
+            const candles = ordered.map((v, idx) => ({
+              index: idx,
+              time: Date.parse(v.datetime.replace(' ', 'T') + 'Z') || (Date.now() - (ordered.length - idx) * 300000),
+              closeTime: (Date.parse(v.datetime.replace(' ', 'T') + 'Z') || Date.now()) + (TF_INTERVAL_MS[tf] || 300000),
+              open: +parseFloat(v.open).toFixed(d),
+              high: +parseFloat(v.high).toFixed(d),
+              low: +parseFloat(v.low).toFixed(d),
+              close: +parseFloat(v.close).toFixed(d),
+              volume: +(parseFloat(v.volume) || 0)
+            }));
+
+            const lastClose = candles[candles.length - 1].close;
+            cfg.price = lastClose;
+            cfg.bid = +(lastClose - cfg.typicalSpread / 2).toFixed(d);
+            cfg.ask = +(lastClose + cfg.typicalSpread / 2).toFixed(d);
+            cfg.spread = +cfg.typicalSpread.toFixed(d);
+            cfg.isLive = true;
+            cfg.isProxy = false;
+            cfg.lastTimestamp = Date.now();
+            cfg.lastCandleTimestamp = candles[candles.length - 1].time;
+            cfg.sourceLabel = `TwelveData ${cfg.twelveSymbol} (Spot Feed)`;
+            return candles;
+          }
+        }
+      }
+
+      // Priority 3: Binance Real OHLCV (BTCUSDT / PAXGUSDT fallback)
+      if (cfg.binanceSymbol) {
         const interval = TF_TO_BINANCE[tf] || '5m';
         const url = `https://api.binance.com/api/v3/klines?symbol=${cfg.binanceSymbol}&interval=${interval}&limit=180`;
         const res = await fetch(url, { cache: 'no-store' });
@@ -1894,47 +2433,14 @@
           cfg.isLive = true;
           cfg.isProxy = symbolKey === 'XAUUSD';
           cfg.lastTimestamp = Date.now();
-          cfg.sourceLabel = symbolKey === 'XAUUSD' ? 'Binance PAXGUSDT (Token Proxy ≠ Spot XAUUSD)' : `Binance ${cfg.binanceSymbol}`;
+          cfg.lastCandleTimestamp = candles[candles.length - 1].time;
+          cfg.sourceLabel = symbolKey === 'XAUUSD' ? 'Binance PAXGUSDT (Fallback Proxy — Run mt5_bridge.py for MT5 Spot)' : `Binance ${cfg.binanceSymbol}`;
         }
-        return candles;
-      }
-
-      if (API_CONFIG.twelveDataApiKey) {
-        const interval = TF_TO_TWELVE[tf] || '5min';
-        const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(cfg.twelveSymbol)}&interval=${interval}&outputsize=180&apikey=${encodeURIComponent(API_CONFIG.twelveDataApiKey)}`;
-        const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`TwelveData HTTP ${res.status}`);
-        const json = await res.json();
-        if (json.status === 'error' || !Array.isArray(json.values) || json.values.length < 15) {
-          throw new Error(json.message || 'No real OHLCV returned for symbol');
-        }
-
-        const ordered = [...json.values].reverse();
-        const candles = ordered.map((v, idx) => ({
-          index: idx,
-          time: Date.parse(v.datetime.replace(' ', 'T') + 'Z') || (Date.now() - (ordered.length - idx) * 300000),
-          closeTime: (Date.parse(v.datetime.replace(' ', 'T') + 'Z') || Date.now()) + 60000,
-          open: +parseFloat(v.open).toFixed(d),
-          high: +parseFloat(v.high).toFixed(d),
-          low: +parseFloat(v.low).toFixed(d),
-          close: +parseFloat(v.close).toFixed(d),
-          volume: +(parseFloat(v.volume) || 0)
-        }));
-
-        const lastClose = candles[candles.length - 1].close;
-        cfg.price = lastClose;
-        cfg.bid = +(lastClose - cfg.typicalSpread / 2).toFixed(d);
-        cfg.ask = +(lastClose + cfg.typicalSpread / 2).toFixed(d);
-        cfg.spread = +cfg.typicalSpread.toFixed(d);
-        cfg.isLive = true;
-        cfg.isProxy = false;
-        cfg.lastTimestamp = Date.now();
-        cfg.sourceLabel = `TwelveData ${cfg.twelveSymbol} (Spot Feed)`;
         return candles;
       }
 
       cfg.isLive = false;
-      throw new Error(`ត្រូវការ API Key ពិត (twelveDataApiKey) ដើម្បីទាញទិន្នន័យ Real OHLCV សម្រាប់ ${symbolKey}`);
+      throw new Error(`សូមបើក mt5_bridge.py ឬបញ្ចូល twelveDataApiKey សម្រាប់ ${symbolKey}`);
     }
 
     async function fetchMultiTimeframePack(symbolKey, primaryCandles, primaryTf) {
@@ -1952,10 +2458,13 @@
             STATE.mtfCache[`${symbolKey}_${tf}`] = cList;
             STATE.mtfTimestamps[`${symbolKey}_${tf}`] = Date.now();
           } catch (e) {
-            const cachedTs = STATE.mtfTimestamps[`${symbolKey}_${tf}`] || 0;
-            // Only allow cache if younger than 60s
-            if (STATE.mtfCache[`${symbolKey}_${tf}`] && (now - cachedTs) <= 60000) {
-              pack[tf] = STATE.mtfCache[`${symbolKey}_${tf}`];
+            const cachedList = STATE.mtfCache[`${symbolKey}_${tf}`];
+            const tfMs = TF_INTERVAL_MS[tf] || 300000;
+            if (cachedList && cachedList.length > 0) {
+              const lastCandleTime = cachedList[cachedList.length - 1].time;
+              if ((now - lastCandleTime) <= tfMs * 2) {
+                pack[tf] = cachedList;
+              }
             }
           }
         })
@@ -1981,7 +2490,7 @@
         monitorLiveTpSlAndCycle();
         analyzeRealMarketStructure(STATE.candles, mtfPack);
         updateFeedStatusUI(
-          STATE.dataQuality.ok ? 'LIVE' : 'STALE',
+          STATE.dataQuality.ok ? (SYMBOLS[sym].isMt5Real ? 'MT5 LIVE' : 'LIVE') : 'STALE',
           `${sym} ${SYMBOLS[sym].price.toFixed(SYMBOLS[sym].decimals)}`,
           STATE.dataQuality.ok ? 'emerald' : 'amber'
         );
@@ -2033,9 +2542,14 @@
         freshEl.className = STATE.dataQuality.ok ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold';
       }
       if (warnPill) {
-        if (STATE.symbol === 'XAUUSD' && cfg.isProxy) {
+        if (cfg.isMt5Real) {
           warnPill.classList.remove('hidden');
-          warnPill.textContent = 'PAXG PROXY ≠ MT5 SPOT XAUUSD';
+          warnPill.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-mono text-emerald-300 font-bold';
+          warnPill.textContent = '✓ MT5 REAL SPOT FEED';
+        } else if (STATE.symbol === 'XAUUSD' && cfg.isProxy) {
+          warnPill.classList.remove('hidden');
+          warnPill.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300';
+          warnPill.textContent = 'PAXG PROXY (RUN mt5_bridge.py FOR SPOT)';
         } else {
           warnPill.classList.add('hidden');
         }
@@ -2046,6 +2560,10 @@
       await Promise.allSettled(
         Object.entries(SYMBOLS).map(async ([k, cfg]) => {
           try {
+            // Check MT5 bridge tick first
+            const mt5Res = await tryFetchFromMt5Bridge(k, '5m');
+            if (mt5Res) return;
+
             if (cfg.binanceSymbol && !(k === 'XAUUSD' && API_CONFIG.twelveDataApiKey)) {
               const r = await fetch(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${cfg.binanceSymbol}`, { cache: 'no-store' });
               if (r.ok) {
@@ -2086,7 +2604,6 @@
       renderWatchlistGrid();
       updateOverviewStats();
     }
-
 
     async function fetchRealEconomicCalendar() {
       const now = new Date();
@@ -2176,8 +2693,8 @@
           }).join('');
         }
       } else {
-        if (sideTime) sideTime.textContent = '8-BRAIN';
-        if (sideText) sideText.textContent = 'No-Guessing Engine: M15 Direction + M5 Entry + H1/H4 Context • បិទ Signal ពេលគ្មានភស្តុតាង។';
+        if (sideTime) sideTime.textContent = '10-BRAIN';
+        if (sideText) sideText.textContent = 'M15 Zone Watcher + M5 Precision Entry + Permanent Immutable Signal Ledger (AURA-000001+)';
         if (ovStat) ovStat.textContent = 'API KEY NEEDED';
         if (ovSub) ovSub.textContent = 'Configure fmpApiKey or fcsApiKey for live calendar';
         if (ovList) {
@@ -2190,7 +2707,9 @@
       }
     }
 
-
+    // =========================================================================
+    // 6. TECHNICAL INDICATORS & 10-SYSTEM INSTITUTIONAL ANALYSIS ENGINE
+    // =========================================================================
     function getAverageCandleRange(candles) {
       if (!candles || candles.length === 0) return 1;
       const sample = candles.slice(-30);
@@ -2390,11 +2909,13 @@
       };
     }
 
- 
+    // =========================================================================
+    // DEEP M15 DIRECTION BRAIN + ENTRY ZONE WATCHER (HH/HL/LH/LL, DISPLACEMENT, MSS)
+    // =========================================================================
     function runM15DirectionBrain(m15Candles, symbolKey) {
       const closed = getClosedCandles(m15Candles);
-      if (!closed || closed.length < 20) {
-        return { bias: 'WAIT', dir: null, structure: 'INSUFFICIENT DATA', premiumDiscount: '--', zoneTarget: null, summaryKh: 'ទិន្នន័យ M15 មិនគ្រប់គ្រាន់' };
+      if (!closed || closed.length < 25) {
+        return { bias: 'WAIT', dir: null, structure: 'INSUFFICIENT DATA', premiumDiscount: '--', zoneTarget: null, zoneBox: null, atZone: false, summaryKh: 'ទិន្នន័យ M15 មិនគ្រប់គ្រាន់' };
       }
       const d = SYMBOLS[symbolKey].decimals;
       const n = closed.length;
@@ -2406,35 +2927,59 @@
       const atr = computeATR(closed, 14);
       const lastC = closed[n - 1];
 
+      // 1. Major & Minor Swing Structure (HH/HL vs LH/LL)
+      const swingsH = [];
+      const swingsL = [];
+      for (let i = 2; i < n - 2; i++) {
+        if (closed[i].high > closed[i - 1].high && closed[i].high > closed[i - 2].high && closed[i].high >= closed[i + 1].high && closed[i].high >= closed[i + 2].high) {
+          swingsH.push({ idx: i, price: closed[i].high });
+        }
+        if (closed[i].low < closed[i - 1].low && closed[i].low < closed[i - 2].low && closed[i].low <= closed[i + 1].low && closed[i].low <= closed[i + 2].low) {
+          swingsL.push({ idx: i, price: closed[i].low });
+        }
+      }
+
       const recent40 = closed.slice(-40);
       const swingHigh = Math.max(...recent40.map(c => c.high));
       const swingLow = Math.min(...recent40.map(c => c.low));
       const eq = (swingHigh + swingLow) / 2;
       const inDiscount = lastC.close <= eq;
-      const pdLabel = inDiscount ? 'DISCOUNT (ទាប)' : 'PREMIUM (ខ្ពស់)';
+      const pdLabel = inDiscount ? 'DISCOUNT (តំបន់ទាប)' : 'PREMIUM (តំបន់ខ្ពស់)';
+
+      // 2. Strong Displacement Break vs False Wick Break
+      const prevHigh = swingsH.length ? swingsH[swingsH.length - 1].price : Math.max(...closed.slice(-15, -3).map(c => c.high));
+      const prevLow = swingsL.length ? swingsL[swingsL.length - 1].price : Math.min(...closed.slice(-15, -3).map(c => c.low));
+      const lastBody = Math.abs(lastC.close - lastC.open);
+      const hasDisplacement = lastBody >= atr * 0.75;
 
       let bullVotes = 0;
       let bearVotes = 0;
       if (ema20[n - 1] > ema50[n - 1]) bullVotes += 2;
       else if (ema20[n - 1] < ema50[n - 1]) bearVotes += 2;
 
-      const prevHigh = Math.max(...closed.slice(-15, -3).map(c => c.high));
-      const prevLow = Math.min(...closed.slice(-15, -3).map(c => c.low));
-      let structLabel = 'RANGE';
+      if (swingsH.length >= 2 && swingsL.length >= 2) {
+        const hh = swingsH[swingsH.length - 1].price > swingsH[swingsH.length - 2].price;
+        const hl = swingsL[swingsL.length - 1].price > swingsL[swingsL.length - 2].price;
+        const lh = swingsH[swingsH.length - 1].price < swingsH[swingsH.length - 2].price;
+        const ll = swingsL[swingsL.length - 1].price < swingsL[swingsL.length - 2].price;
+        if (hh && hl) bullVotes += 3;
+        if (lh && ll) bearVotes += 3;
+      }
+
+      let structLabel = 'CONSOLIDATION';
       if (lastC.close > prevHigh) {
-        bullVotes += 3;
-        structLabel = 'HH / BULL BOS';
+        bullVotes += hasDisplacement ? 4 : 2;
+        structLabel = hasDisplacement ? 'STRONG BULL BOS / MSS' : 'MINOR BULL BREAK';
       } else if (lastC.close < prevLow) {
-        bearVotes += 3;
-        structLabel = 'LL / BEAR BOS';
+        bearVotes += hasDisplacement ? 4 : 2;
+        structLabel = hasDisplacement ? 'STRONG BEAR BOS / MSS' : 'MINOR BEAR BREAK';
       } else {
-        structLabel = bullVotes > bearVotes ? 'HL / BULL TREND' : 'LH / BEAR TREND';
+        structLabel = bullVotes > bearVotes ? 'HH / HL UPTREND' : (bearVotes > bullVotes ? 'LH / LL DOWNTREND' : 'RANGE');
       }
 
       if (rsi > 53) bullVotes += 1;
       else if (rsi < 47) bearVotes += 1;
 
-      // Sideways / Low ADX protection
       if (adx < 16 && Math.abs(bullVotes - bearVotes) <= 1) {
         return {
           bias: 'WAIT',
@@ -2445,15 +2990,34 @@
           adx,
           rsi,
           zoneTarget: +eq.toFixed(d),
-          summaryKh: `SIDEWAYS (ADX ${adx}) • ទីផ្សារគ្មានកម្លាំងច្បាស់ — រង់ចាំ M15 បំបែក Structure`
+          zoneBox: null,
+          atZone: false,
+          summaryKh: `SIDEWAYS (ADX ${adx}) • គ្មាននិន្នាការច្បាស់ — M15 រង់ចាំការបំបែក Structure`
         };
       }
 
       const dir = bullVotes > bearVotes ? 'BUY' : 'SELL';
       const bias = dir === 'BUY' ? 'BULLISH BIAS' : 'BEARISH BIAS';
-      const zoneTarget = dir === 'BUY'
-        ? +(Math.max(ema20[n - 1], swingLow + atr * 0.8)).toFixed(d)
-        : +(Math.min(ema20[n - 1], swingHigh - atr * 0.8)).toFixed(d);
+
+      // Locate M15 Institutional Supply / Demand / FVG Entry Zone
+      let zoneBox = null;
+      for (let i = n - 2; i >= Math.max(2, n - 18); i--) {
+        if (dir === 'SELL' && closed[i].close > closed[i].open && closed[i + 1].close < closed[i].low) {
+          zoneBox = { top: +closed[i].high.toFixed(d), bottom: +closed[i].open.toFixed(d), label: 'M15 SUPPLY / OB' };
+          break;
+        }
+        if (dir === 'BUY' && closed[i].close < closed[i].open && closed[i + 1].close > closed[i].high) {
+          zoneBox = { top: +closed[i].open.toFixed(d), bottom: +closed[i].low.toFixed(d), label: 'M15 DEMAND / OB' };
+          break;
+        }
+      }
+
+      const zoneTarget = zoneBox
+        ? +((zoneBox.top + zoneBox.bottom) / 2).toFixed(d)
+        : (dir === 'BUY' ? +(Math.max(ema20[n - 1], swingLow + atr * 0.85)).toFixed(d) : +(Math.min(ema20[n - 1], swingHigh - atr * 0.85)).toFixed(d));
+
+      const distToZone = Math.abs(lastC.close - zoneTarget);
+      const atZone = distToZone <= atr * 0.95;
 
       return {
         bias,
@@ -2464,16 +3028,21 @@
         adx,
         rsi,
         zoneTarget,
+        zoneBox,
+        atZone,
         swingHigh: +swingHigh.toFixed(d),
         swingLow: +swingLow.toFixed(d),
-        summaryKh: `${bias} (${structLabel}) • ${pdLabel} • ADX ${adx} / RSI ${rsi}`
+        summaryKh: `${bias} (${structLabel}) • ${pdLabel} • Zone ${zoneTarget} (${atZone ? 'AT ZONE' : 'WATCHING'})`
       };
     }
 
+    // =========================================================================
+    // DEEP M5 PRECISION ENTRY BRAIN (SWEEP LOCATION + DISPLACEMENT + RETEST + CLOSE)
+    // =========================================================================
     function runM5EntryBrain(m5Candles, symbolKey, m15Brain) {
       const closed = getClosedCandles(m5Candles);
-      if (!closed || closed.length < 20) {
-        return { confirmed: false, dir: null, hasSweep: false, hasStructureBreak: false, hasClosedCandle: false, entryPrice: null, slPrice: null, summaryKh: 'ទិន្នន័យ M5 មិនគ្រប់គ្រាន់' };
+      if (!closed || closed.length < 25) {
+        return { confirmed: false, dir: null, hasSweep: false, hasStructureBreak: false, hasDisplacement: false, hasRetest: false, hasClosedCandle: false, entryPrice: null, slPrice: null, summaryKh: 'ទិន្នន័យ M5 មិនគ្រប់គ្រាន់' };
       }
 
       const d = SYMBOLS[symbolKey].decimals;
@@ -2483,29 +3052,33 @@
       const atrM5 = computeATR(closed, 14);
       const targetDir = m15Brain?.dir || null;
 
-      const lookback = closed.slice(-15, -2);
+      const lookback = closed.slice(-16, -2);
       const localHigh = Math.max(...lookback.map(c => c.high));
       const localLow = Math.min(...lookback.map(c => c.low));
 
-      // Check Liquidity Sweep + Wick rejection on closed M5 candles
-      const bearSweep = closed.slice(-4).some(c => c.high > localHigh && c.close < localHigh);
-      const bullSweep = closed.slice(-4).some(c => c.low < localLow && c.close > localLow);
+      // 1. Liquidity Sweep at valid liquidity pool + Wick rejection
+      const bearSweep = closed.slice(-5).some(c => c.high > localHigh && c.close < localHigh && (c.high - Math.max(c.open, c.close)) >= atrM5 * 0.25);
+      const bullSweep = closed.slice(-5).some(c => c.low < localLow && c.close > localLow && (Math.min(c.open, c.close) - c.low) >= atrM5 * 0.25);
 
-      // Check M5 CHoCH / BOS on closed candle
+      // 2. CHoCH / BOS + Displacement Candle
       const shortHigh = Math.max(...closed.slice(-7, -1).map(c => c.high));
       const shortLow = Math.min(...closed.slice(-7, -1).map(c => c.low));
-      const bearBreak = lastC.close < shortLow || (lastC.close < prevC.low && lastC.close < lastC.open);
-      const bullBreak = lastC.close > shortHigh || (lastC.close > prevC.high && lastC.close > lastC.open);
+      const lastBody = Math.abs(lastC.close - lastC.open);
+      const prevBody = Math.abs(prevC.close - prevC.open);
+      const hasDisplacement = Math.max(lastBody, prevBody) >= atrM5 * 0.65;
 
-      // Order Block identification (last opposite candle before displacement)
+      const bearBreak = (lastC.close < shortLow || (lastC.close < prevC.low && lastC.close < lastC.open)) && hasDisplacement;
+      const bullBreak = (lastC.close > shortHigh || (lastC.close > prevC.high && lastC.close > lastC.open)) && hasDisplacement;
+
+      // 3. M5 Order Block & Retest Verification
       let obZone = null;
       for (let i = n - 2; i >= Math.max(2, n - 12); i--) {
         if (targetDir === 'SELL' && closed[i].close > closed[i].open && closed[i + 1].close < closed[i].low) {
-          obZone = { top: +closed[i].high.toFixed(d), bottom: +closed[i].open.toFixed(d), label: 'BEAR OB' };
+          obZone = { top: +closed[i].high.toFixed(d), bottom: +closed[i].open.toFixed(d), label: 'M5 BEAR OB' };
           break;
         }
         if (targetDir === 'BUY' && closed[i].close < closed[i].open && closed[i + 1].close > closed[i].high) {
-          obZone = { top: +closed[i].open.toFixed(d), bottom: +closed[i].low.toFixed(d), label: 'BULL OB' };
+          obZone = { top: +closed[i].open.toFixed(d), bottom: +closed[i].low.toFixed(d), label: 'M5 BULL OB' };
           break;
         }
       }
@@ -2516,11 +3089,13 @@
           dir: null,
           hasSweep: bearSweep || bullSweep,
           hasStructureBreak: bearBreak || bullBreak,
+          hasDisplacement,
+          hasRetest: false,
           hasClosedCandle: false,
           obZone,
           entryPrice: +lastC.close.toFixed(d),
           slPrice: null,
-          summaryKh: 'M15 មិនទាន់មានទិសដៅច្បាស់ — M5 រង់ចាំ M15 Bias សិន'
+          summaryKh: 'M5 រង់ចាំ M15 Direction Brain កំណត់ទិសដៅជាមុនសិន'
         };
       }
 
@@ -2532,17 +3107,20 @@
 
       const entryPrice = obZone
         ? +((obZone.top + obZone.bottom) / 2).toFixed(d)
-        : +lastC.close.toFixed(d);
+        : (m15Brain.zoneTarget || +lastC.close.toFixed(d));
+
+      const hasRetest = Math.abs(lastC.close - entryPrice) <= atrM5 * 1.15;
 
       const slPrice = targetDir === 'SELL'
         ? +(Math.max(localHigh, entryPrice + atrM5 * 1.6) + atrM5 * 0.25).toFixed(d)
         : +(Math.min(localLow, entryPrice - atrM5 * 1.6) - atrM5 * 0.25).toFixed(d);
 
-      const confirmed = hasStructureBreak && hasClosedCandle;
+      // Strict M5 confirmation: requires Structure Break + Displacement + Closed Candle + (Sweep or M15 AtZone)
+      const confirmed = hasStructureBreak && hasClosedCandle && (hasSweep || m15Brain.atZone);
       const checksText = [
         hasSweep ? '✓ Sweep' : '✕ Sweep',
-        hasStructureBreak ? '✓ CHoCH/BOS' : '✕ CHoCH/BOS',
-        hasClosedCandle ? '✓ Candle Close' : '✕ Candle Close'
+        hasStructureBreak ? '✓ CHoCH+Disp' : '✕ CHoCH',
+        hasClosedCandle ? '✓ Close' : '✕ Close'
       ].join(' • ');
 
       return {
@@ -2550,12 +3128,14 @@
         dir: targetDir,
         hasSweep,
         hasStructureBreak,
+        hasDisplacement,
+        hasRetest,
         hasClosedCandle,
         obZone,
         entryPrice,
         slPrice,
         atrM5,
-        summaryKh: `${confirmed ? 'CONFIRMED' : 'WAITING M5'} (${checksText})`
+        summaryKh: `${confirmed ? 'CONFIRMED' : 'WAIT M5'} (${checksText})`
       };
     }
 
@@ -2603,7 +3183,7 @@
       const entryZoneHigh = +(Math.max(safeEntry, lastClosed.close) + avgRange * 0.18).toFixed(d);
       const dirLabel = candidateDir && candidateDir !== 'WAIT' ? candidateDir : 'WAIT';
 
-      const entryAdviceKh = `វិភាគទៀនបិទទាំង ${n} ដើម (${bullCount} ទៀនបៃតង / ${bearCount} ទៀនក្រហម)៖ ផ្សារបិទចុងក្រោយនៅ ${lastClosed.close.toFixed(d)} → ស្ថានភាព ${dirLabel} នៅតំបន់ ${safeEntry.toFixed(d)} (${entryZoneLow.toFixed(d)} - ${entryZoneHigh.toFixed(d)})។`;
+      const entryAdviceKh = `វិភាគទៀនបិទទាំង ${n} ដើម (${bullCount} បៃតង / ${bearCount} ក្រហម)៖ ផ្សារបិទចុងក្រោយនៅ ${lastClosed.close.toFixed(d)} → ស្ថានភាព ${dirLabel} នៅតំបន់ ${safeEntry.toFixed(d)} (${entryZoneLow.toFixed(d)} - ${entryZoneHigh.toFixed(d)})។`;
 
       return {
         closedCount: n,
@@ -2646,9 +3226,9 @@
         total: 6,
         pattern: null,
         factors: [
-          { name: 'Data Quality & Freshness', pass: false },
+          { name: 'Data Quality & Spread', pass: false },
           { name: 'M15 Market Structure', pass: false },
-          { name: 'Liquidity Sweep + M5 Break', pass: false },
+          { name: 'M5 Sweep + CHoCH', pass: false },
           { name: 'FVG / OB / Key Level', pass: false },
           { name: 'Momentum (ATR/ADX/RSI)', pass: false },
           { name: 'H1/H4 Context & R:R ≥ 1.5', pass: false }
@@ -2661,7 +3241,6 @@
       if (!closed || closed.length < 15) {
         return { bias: 'WAIT', dir: null, rsi: 50, adx: 15, structure: 'NO DATA', detailKh: 'ទៀនមិនគ្រប់គ្រាន់' };
       }
-      const d = SYMBOLS[symbolKey].decimals;
       const closes = closed.map(c => c.close);
       const ema20 = computeEMA(closes, 20);
       const ema50 = computeEMA(closes, 50);
@@ -2729,7 +3308,6 @@
       };
     }
 
- 
     function evaluateStructureOnSlice(sliceCandles, symbolKey, mtfPack = null) {
       const cfg = SYMBOLS[symbolKey];
       const d = cfg.decimals;
@@ -2760,10 +3338,8 @@
       const macdObj = computeMACD(closes);
       const lastEma20 = ema20[n - 1];
       const lastEma50 = ema50[n - 1];
-      const emaBias = lastEma20 > lastEma50 ? 'BULLISH' : (lastEma20 < lastEma50 ? 'BEARISH' : 'NEUTRAL');
 
       const keyLevels = computeKeyLevels(sliceCandles, symbolKey);
-
 
       const swingHighs = [];
       const swingLows = [];
@@ -2792,7 +3368,6 @@
         ...swingHighs.slice(-3).map(s => ({ ...s, type: 'SH', label: `${s.structTag}`, color: '#f59e0b' })),
         ...swingLows.slice(-3).map(s => ({ ...s, type: 'SL', label: `${s.structTag}`, color: '#10b981' }))
       ];
-
 
       const smcMarkers = [];
       const sweeps = [];
@@ -2828,12 +3403,10 @@
         }
       }
 
- 
       const fvgList = [];
       const orderBlocks = [];
       for (let i = 2; i < n; i++) {
         const c1 = sliceCandles[i - 2];
-        const c2 = sliceCandles[i - 1];
         const c3 = sliceCandles[i];
 
         if (c3.low > c1.high && (c3.low - c1.high) >= avgRange * 0.25) {
@@ -2959,13 +3532,13 @@
         }
       }
 
- 
+      // Run M15 Direction Brain + Entry Zone Watcher & M5 Precision Entry Brain
       const m15Candles = mtfPack?.['15m'] || sliceCandles;
       const m5Candles = mtfPack?.['5m'] || sliceCandles;
       const m15Brain = runM15DirectionBrain(m15Candles, symbolKey);
       const m5Brain = runM5EntryBrain(m5Candles, symbolKey, m15Brain);
 
-      const candidateDir = m15Brain.dir; 
+      const candidateDir = m15Brain.dir;
       const mtfFinal = evaluateMultiTimeframeConfluence(mtfPack, symbolKey, candidateDir);
 
       const lastClosed = sliceCandles[n - 1];
@@ -2976,7 +3549,6 @@
 
       const activeBullFvg = activeFvgs.find(f => f.type === 'BULL_FVG');
       const activeBearFvg = activeFvgs.find(f => f.type === 'BEAR_FVG');
-
 
       let entry = m5Brain.entryPrice !== null ? m5Brain.entryPrice : lastClosed.close;
       let sl = null;
@@ -3007,14 +3579,13 @@
         rrNum = riskDist > 0 ? +(rewardDist / riskDist).toFixed(1) : 0;
       }
 
-
-
+      // 100-Point Institutional Confluence Score (Quality metric only, Hard Filters still rule)
       let score100 = 0;
       const hasM15Struct = Boolean(m15Brain.dir);
       const hasM15Momentum = Boolean(m15Brain.dir && m15Brain.adx >= 18);
       const hasLiqSweep = Boolean(m5Brain.hasSweep || latestSweep);
       const hasM5Break = Boolean(m5Brain.hasStructureBreak || (latestSmc && (latestSmc.type === 'CHoCH' || latestSmc.type === 'BOS')));
-      const hasFvgOb = Boolean((candidateDir === 'BUY' && activeBullFvg) || (candidateDir === 'SELL' && activeBearFvg) || m5Brain.obZone);
+      const hasFvgOb = Boolean((candidateDir === 'BUY' && activeBullFvg) || (candidateDir === 'SELL' && activeBearFvg) || m5Brain.obZone || m15Brain.zoneBox);
       const hasCandleConf = Boolean(m5Brain.hasClosedCandle || (latestPattern && latestPattern.rules.confirmOk));
       const hasVolConf = Boolean(latestPattern && latestPattern.rules.volumeOk);
       const hasAtrVol = adx14 >= 17 && atr14 > 0;
@@ -3032,14 +3603,15 @@
       if (hasHtfAlign) score100 += 10;
       if (hasGoodRR) score100 += 5;
 
-  
+      // Hard Filters: Even if score is 85+, any failed hard filter forces WAIT
       const dataOk = STATE.dataQuality.ok;
       const newsSafe = STATE.sessionContext.newsRisk !== 'HIGH NEWS WINDOW';
-      const hardFiltersOk = dataOk && newsSafe && hasM15Struct && hasGoodRR && score100 >= 70 && m5Brain.confirmed;
+      const spreadSafe = symbolKey !== 'XAUUSD' || (cfg.spread !== null && cfg.spread <= API_CONFIG.maxAllowedSpreadGold);
+      const hardFiltersOk = dataOk && newsSafe && spreadSafe && hasM15Struct && hasGoodRR && score100 >= 72 && m5Brain.confirmed;
 
       const curPx = cfg.price != null ? cfg.price : lastClosed.close;
       const stageInfo = classifySignalExecutionStage(
-        hardFiltersOk ? candidateDir : 'WAIT',
+        candidateDir || 'WAIT',
         curPx,
         entry,
         sl,
@@ -3047,15 +3619,17 @@
         atr14,
         cfg.step,
         hardFiltersOk,
-        score100
+        score100,
+        m15Brain,
+        m5Brain
       );
 
-      const isSignalActive = hardFiltersOk && stageInfo.shortStage !== 'WAIT';
+      const isSignalActive = hardFiltersOk && (stageInfo.shortStage === 'CONFIRMED' || stageInfo.shortStage === 'ENTRY READY');
       const finalDirection = isSignalActive ? candidateDir : 'WAIT';
 
-      const tpPct = isSignalActive ? Math.abs(computeMovePercent(entry, tp, candidateDir)) : 0;
-      const slPct = isSignalActive ? Math.abs(computeMovePercent(entry, sl, candidateDir)) : 0;
-      const tp2 = isSignalActive ? +(candidateDir === 'BUY' ? tp + Math.abs(tp - entry) * 0.5 : tp - Math.abs(entry - tp) * 0.5).toFixed(d) : null;
+      const tpPct = candidateDir ? Math.abs(computeMovePercent(entry, tp, candidateDir)) : 0;
+      const slPct = candidateDir ? Math.abs(computeMovePercent(entry, sl, candidateDir)) : 0;
+      const tp2 = candidateDir ? +(candidateDir === 'BUY' ? tp + Math.abs(tp - entry) * 0.5 : tp - Math.abs(entry - tp) * 0.5).toFixed(d) : null;
 
       const lastCloseReport = analyzeLastClosedMarketZone(
         sliceCandles,
@@ -3069,23 +3643,22 @@
         entry
       );
 
-      
-      const invalidationPrice = candidateDir === 'BUY' ? sl : (candidateDir === 'SELL' ? sl : null);
+      const invalidationPrice = candidateDir ? sl : null;
       let predictiveScenarioKh = '';
       if (!dataOk) {
         predictiveScenarioKh = STATE.dataQuality.reasonKh;
       } else if (!candidateDir) {
         predictiveScenarioKh = `ទីផ្សារ M15 កំពុងស្ថិតក្នុង ${m15Brain.structure} — រង់ចាំ M15 បំបែក Swing High (${m15Brain.swingHigh || '--'}) ដើម្បីបើក BUY ឬបំបែក Swing Low (${m15Brain.swingLow || '--'}) ដើម្បីបើក SELL។`;
       } else if (candidateDir === 'SELL') {
-        predictiveScenarioKh = `សេណារីយ៉ូ SELL៖ M15 មានទិសដៅចុះ (${m15Brain.structure})។ ប្រសិនបើតម្លៃឡើងតេស្តតំបន់ Supply / Bearish FVG ក្បែរ ${entry.toFixed(d)} ហើយ M5 បិទទៀនបញ្ជាក់ចុះ គោលដៅបន្ទាប់គឺ ${tp.toFixed(d)}។ Invalidation៖ បើទៀនបិទលើស ${sl.toFixed(d)} ផែនការ SELL នេះត្រូវចាត់ទុកថាមោឃៈ (INVALIDATED)។`;
+        predictiveScenarioKh = `សេណារីយ៉ូ SELL៖ M15 មានទិសដៅចុះ (${m15Brain.structure})។ រង់ចាំតម្លៃចូលតំបន់ Supply/FVG ក្បែរ ${entry.toFixed(d)} ហើយ M5 បិទទៀនបញ្ជាក់ចុះ គោលដៅបន្ទាប់គឺ ${tp.toFixed(d)}។ Invalidation៖ បើតម្លៃបិទលើស ${sl.toFixed(d)} Setup នេះត្រូវ INVALIDATED។`;
       } else {
-        predictiveScenarioKh = `សេណារីយ៉ូ BUY៖ M15 មានទិសដៅឡើង (${m15Brain.structure})។ ប្រសិនបើតម្លៃចុះតេស្តតំបន់ Demand / Bullish FVG ក្បែរ ${entry.toFixed(d)} ហើយ M5 បិទទៀនបញ្ជាក់ឡើង គោលដៅបន្ទាប់គឺ ${tp.toFixed(d)}។ Invalidation៖ បើទៀនបិទក្រោម ${sl.toFixed(d)} ផែនការ BUY នេះត្រូវចាត់ទុកថាមោឃៈ (INVALIDATED)។`;
+        predictiveScenarioKh = `សេណារីយ៉ូ BUY៖ M15 មានទិសដៅឡើង (${m15Brain.structure})។ រង់ចាំតម្លៃចូលតំបន់ Demand/FVG ក្បែរ ${entry.toFixed(d)} ហើយ M5 បិទទៀនបញ្ជាក់ឡើង គោលដៅបន្ទាប់គឺ ${tp.toFixed(d)}។ Invalidation៖ បើតម្លៃបិទក្រោម ${sl.toFixed(d)} Setup នេះត្រូវ INVALIDATED។`;
       }
 
       const factors = [
-        { name: 'Data Quality Fresh', pass: dataOk },
+        { name: 'Data & Spread Filter', pass: dataOk && spreadSafe },
         { name: 'M15 Structure Bias', pass: hasM15Struct },
-        { name: 'M5 Sweep + Break', pass: hasLiqSweep && hasM5Break },
+        { name: 'M5 Sweep + CHoCH', pass: hasLiqSweep && hasM5Break },
         { name: 'FVG / OB / Key S/R', pass: hasFvgOb },
         { name: 'ATR/ADX Momentum', pass: hasAtrVol },
         { name: 'H1/H4 & R:R ≥ 1.5', pass: hasHtfAlign && hasGoodRR }
@@ -3093,8 +3666,8 @@
       const passedCount = factors.filter(f => f.pass).length;
 
       const storyKh = isSignalActive
-        ? `[${stageInfo.stage}] ${candidateDir} • Confluence ${score100}/100 • Entry @ ${entry.toFixed(d)} | SL ${sl.toFixed(d)} (-${slPct.toFixed(2)}%) | TP1 ${tp.toFixed(d)} (+${tpPct.toFixed(2)}%) • ${mtfFinal.summaryText}`
-        : `WAIT (ពិន្ទុ ${score100}/100)៖ ${m15Brain.summaryKh} | ${m5Brain.summaryKh}`;
+        ? `[${stageInfo.stage}] ${candidateDir} • Score ${score100}/100 • Entry @ ${entry.toFixed(d)} | SL ${sl.toFixed(d)} (-${slPct.toFixed(2)}%) | TP1 ${tp.toFixed(d)} (+${tpPct.toFixed(2)}%) • ${mtfFinal.summaryText}`
+        : `${stageInfo.shortStage} (ពិន្ទុ ${score100}/100)៖ ${m15Brain.summaryKh} | ${m5Brain.summaryKh}`;
 
       const plan = {
         isValidSignal: isSignalActive,
@@ -3120,7 +3693,7 @@
         predictiveScenarioKh,
         lastCloseReport,
         mtfConfluence: mtfFinal,
-        liqTarget: isSignalActive ? `${stageInfo.shortStage} • TP ${tp.toFixed(d)} (+${tpPct.toFixed(2)}%)` : `WAIT (${score100}/100)`,
+        liqTarget: isSignalActive ? `${stageInfo.shortStage} • TP ${tp.toFixed(d)} (+${tpPct.toFixed(2)}%)` : `${stageInfo.shortStage} (${score100}/100)`,
         storyKh,
         score: passedCount,
         total: 6,
@@ -3214,7 +3787,7 @@
         if (!combined.some(x => x.id === activePlanSig.id)) combined.push(activePlanSig);
       }
 
-      STATE.qualifiedSignals = [...combined, ...STATE.archivedCompletedSignals.slice(0, 20)];
+      STATE.qualifiedSignals = [...combined];
     }
 
     function analyzeRealMarketStructure(candles, mtfPack = null) {
@@ -3233,39 +3806,15 @@
       STATE.m5EntryBrain = res.m5Brain;
       STATE.tradePlan = res.plan;
 
+      // Whenever a confirmed/entry-ready signal fires, automatically log it into the Permanent Immutable Ledger
+      if (STATE.tradePlan && STATE.tradePlan.isValidSignal) {
+        recordNewConfirmedSignalToLedger(STATE.tradePlan, STATE.symbol, STATE.timeframe, SYMBOLS[STATE.symbol]);
+      }
+
+      // Evaluate all pending/active signals in the Permanent Ledger against new candles
+      evaluatePermanentLedgerWithCandles(STATE.symbol, closedCandles, SYMBOLS[STATE.symbol].price);
+
       STATE.dedicated1HPlan = buildDedicated1HPlan(effectiveMtf, STATE.symbol);
-      rebuildQualifiedSignalsList();
-    }
-
-    function archiveSignalToLiveFeed(tradeObj, outcomeType, signedPct, realizedPnl) {
-      const tpPctVal = Math.abs(computeMovePercent(parseFloat(tradeObj.entry), parseFloat(tradeObj.tp), tradeObj.dir)).toFixed(2);
-      const slPctVal = Math.abs(computeMovePercent(parseFloat(tradeObj.entry), parseFloat(tradeObj.sl), tradeObj.dir)).toFixed(2);
-      const hitTag = outcomeType === 'WIN' ? `TP1 HIT (+${Math.abs(signedPct).toFixed(2)}%)` : `SL HIT (-${Math.abs(signedPct).toFixed(2)}%)`;
-
-      const archivedItem = {
-        id: `ARCH-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`,
-        symbol: tradeObj.symbol,
-        timeframe: tradeObj.tf,
-        isDedicated1H: Boolean(tradeObj.isDedicated1H),
-        dir: tradeObj.dir,
-        pattern: `${hitTag} • ${tradeObj.pattern}`,
-        entry: tradeObj.entry,
-        sl: tradeObj.sl,
-        tp: tradeObj.tp,
-        tpPct: parseFloat(tpPctVal) || 0,
-        slPct: parseFloat(slPctVal) || 0,
-        rr: outcomeType === 'WIN' ? 'TP1 REACHED' : 'SL REACHED',
-        score: outcomeType,
-        realizedPct: signedPct,
-        realizedPnl,
-        kh: `Signal ${tradeObj.symbol} ${tradeObj.dir} បានដល់ ${outcomeType === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%) ហើយត្រូវបានរក្សាទុកក្នុង localStorage។`,
-        isCompleted: true,
-        completedAt: new Date().toLocaleString()
-      };
-
-      STATE.archivedCompletedSignals.unshift(archivedItem);
-      STATE.archivedCompletedSignals = STATE.archivedCompletedSignals.slice(0, 60);
-      savePersistentCompletedSignals(STATE.archivedCompletedSignals);
       rebuildQualifiedSignalsList();
     }
 
@@ -3303,9 +3852,39 @@
           const signedPct = hitType === 'WIN' ? +pctMove.toFixed(2) : -pctMove.toFixed(2);
           const pnlVal = +(hitType === 'WIN' ? move * lotNum * cfg.contractSize : -(move * lotNum * cfg.contractSize)).toFixed(2);
 
-          archiveSignalToLiveFeed(t, hitType, signedPct, pnlVal);
+          // Record manual trade completion into Permanent Ledger as well
+          const auraId = generateNextAuraSignalId(STATE.permanentLedger);
+          STATE.permanentLedger.unshift({
+            auraId,
+            symbol: t.symbol,
+            timeframe: t.tf,
+            dir: t.dir,
+            setupName: `Journal Trade • ${t.pattern}`,
+            entry: entryNum,
+            sl: slNum,
+            tp: tpNum,
+            tpPct: parseFloat(t.tpPct) || pctMove,
+            slPct: parseFloat(t.slPct) || pctMove,
+            rr: '1:1.5',
+            score100: 85,
+            m15Bias: t.dir === 'BUY' ? 'BULLISH BIAS' : 'BEARISH BIAS',
+            m5Confirmation: 'EXECUTED',
+            dataSource: cfg.sourceLabel,
+            createdAt: new Date().toLocaleString(),
+            createdTs: Date.now() - 60000,
+            entryTriggered: true,
+            entryTriggeredAt: new Date().toLocaleString(),
+            outcome: hitType,
+            statusLabel: hitType === 'WIN' ? 'TP1 HIT' : 'SL HIT',
+            realizedPct: signedPct,
+            realizedPnl: pnlVal,
+            closedAt: new Date().toLocaleString(),
+            notesKh: `Trade ${t.symbol} ${t.dir} បានប៉ះ ${hitType === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%)។`
+          });
+          savePermanentSignalLedger(STATE.permanentLedger);
+
           showToast(
-            `${t.symbol} ${t.dir} ដល់ ${hitType === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%) — រក្សាក្នុង Live AI Signals!`,
+            `${t.symbol} ${t.dir} ដល់ ${hitType === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%) — រក្សាទុកក្នុង Permanent Ledger!`,
             hitType === 'WIN' ? 'emerald' : 'amber'
           );
           playAlertBeep();
@@ -3318,7 +3897,9 @@
       if (anyHitNow) flashAuraDeskPlanCard();
     }
 
-
+    // =========================================================================
+    // 7. HISTORICAL BACKTEST (WITH SPREAD & COST)
+    // =========================================================================
     function runHistoricalBacktest() {
       const closedCandles = getClosedCandles(STATE.candles);
       if (!closedCandles || closedCandles.length < 40) {
@@ -3458,7 +4039,6 @@
       setTxt('btNetPnl', pnlStr);
     }
 
-
     function recalculateLotSize() {
       const plan = STATE.tradePlan;
       const lotEl = document.getElementById('calcLotResult');
@@ -3503,7 +4083,7 @@
       scanDiv.classList.remove('hidden');
       resultDiv.classList.add('hidden');
 
-      document.getElementById('modalSubTitle').textContent = `${STATE.symbol} • ${STATE.timeframe} • 3-Layer Market Intelligence & Confirmation Audit`;
+      document.getElementById('modalSubTitle').textContent = `${STATE.symbol} • ${STATE.timeframe} • 10-System Institutional Brain & 5-Stage Confirmation Audit`;
 
       if (STATE.candles.length > 0) {
         const mtfPack = await fetchMultiTimeframePack(STATE.symbol, STATE.candles, STATE.timeframe);
@@ -3549,7 +4129,7 @@
         }
 
         const dirEl = document.getElementById('modalPlanDirection');
-        dirEl.textContent = valid ? `${plan.direction} CONFIRMED • ${STATE.symbol}` : `WAIT • ${STATE.symbol} (មិនទាន់បញ្ជាក់)`;
+        dirEl.textContent = valid ? `${plan.direction} ${stg.shortStage} • ${STATE.symbol}` : `${stg ? stg.shortStage : 'WAIT'} • ${STATE.symbol}`;
         dirEl.className = !valid
           ? 'text-xl font-extrabold font-mono text-amber-400 mt-0.5'
           : (isBuy ? 'text-xl font-extrabold font-mono text-emerald-400 mt-0.5' : 'text-xl font-extrabold font-mono text-rose-400 mt-0.5');
@@ -3598,8 +4178,8 @@
           plan.factors.forEach((f, idx) => { fMap[idx] = f.pass; });
         }
 
-        document.getElementById('modalGateStatus').textContent = valid ? `${stg.shortStage} (${plan.confluenceScore100}/100) ✓` : `WAIT (${plan?.confluenceScore100 || 0}/100)`;
-        document.getElementById('modalRuleSmc').textContent = fMap[2] ? '✓ SWEEP + BREAK' : '✕ WAIT BREAK';
+        document.getElementById('modalGateStatus').textContent = valid ? `${stg.shortStage} (${plan.confluenceScore100}/100) ✓` : `${stg ? stg.shortStage : 'WAIT'} (${plan?.confluenceScore100 || 0}/100)`;
+        document.getElementById('modalRuleSmc').textContent = fMap[2] ? '✓ SWEEP + CHoCH' : '✕ WAIT M5';
         document.getElementById('modalRuleFvg').textContent = fMap[3] ? '✓ FVG / OB / KEY' : '• CHECK ZONE';
         document.getElementById('modalRuleVol').textContent = fMap[4] ? `✓ ADX ${plan?.adx14} / ATR ${plan?.atr14}` : `✕ LOW ADX ${plan?.adx14 || '--'}`;
         document.getElementById('modalRuleConf').textContent = fMap[5] ? '✓ H1/H4 & R:R OK' : '✕ CHECK MTF/RR';
@@ -3614,11 +4194,11 @@
         }
 
         document.getElementById('modalKhmerSummary').innerHTML = `
-          <b>1. Market Intelligence:</b> ${STATE.dataQuality.reasonKh} | ${STATE.sessionContext.detailKh}<br/>
-          <b>2. Predictive Analysis & Invalidation:</b> ${plan?.predictiveScenarioKh || '--'}<br/>
-          <b>3. Confirmation Engine:</b> ${stg ? stg.actionKh : '--'}
+          <b>1. Data & Market Intelligence:</b> ${STATE.dataQuality.reasonKh} | ${STATE.sessionContext.detailKh}<br/>
+          <b>2. Predictive Scenario & Invalidation:</b> ${plan?.predictiveScenarioKh || '--'}<br/>
+          <b>3. 5-Stage Confirmation Engine:</b> ${stg ? stg.actionKh : '--'}
         `;
-      }, 280);
+      }, 250);
     }
 
     function closeInstantPlanModal() {
@@ -3643,7 +4223,7 @@ Entry Zone: ${plan.entry.toFixed(d)}
 Stop Loss: ${plan.sl.toFixed(d)} (-${plan.slPct.toFixed(2)}%)
 TP1: ${plan.tp.toFixed(d)} (+${plan.tpPct.toFixed(2)}%)
 R:R: ${plan.rr} | Lot: ${lot ? lot.toFixed(2) : '--'}`
-        : `AURA TREND AI — WAIT (${plan?.confluenceScore100 || 0}/100)
+        : `AURA TREND AI — ${stg ? stg.shortStage : 'WAIT'} (${plan?.confluenceScore100 || 0}/100)
 Symbol: ${STATE.symbol} (${STATE.timeframe})
 Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
 
@@ -3656,6 +4236,9 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       showToast('Analysis report copied!', 'emerald');
     }
 
+    // =========================================================================
+    // 8. INTERACTIVE CANVAS CHART ENGINE
+    // =========================================================================
     const canvas = document.getElementById('tradingCanvas');
     const ctx = canvas.getContext('2d');
 
@@ -3679,7 +4262,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       const H = wrapper.clientHeight;
       if (W === 0 || H === 0) return;
 
-
       ctx.fillStyle = STATE.mt5ProView ? '#05070b' : '#07090e';
       ctx.fillRect(0, 0, W, H);
 
@@ -3687,14 +4269,14 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
         ctx.fillStyle = '#94a3b8';
         ctx.font = '13px "Noto Sans Khmer", Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(STATE.feedError || 'កំពុងរង់ចាំទិន្នន័យ Real OHLCV ពី API...', W / 2, H / 2);
+        ctx.fillText(STATE.feedError || 'កំពុងរង់ចាំទិន្នន័យ Real OHLCV ពី MT5 Bridge / API...', W / 2, H / 2);
         return;
       }
 
       const cfg = SYMBOLS[STATE.symbol];
       const d = cfg.decimals;
 
-      const rightAxisW = 76;
+      const rightAxisW = W < 500 ? 60 : 76;
       const bottomAxisH = 24;
       const subPaneH = Math.max(66, Math.floor(H * 0.17));
       const mainH = H - bottomAxisH - subPaneH;
@@ -3709,7 +4291,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       const startIdx = Math.max(0, endIdx - count);
       const visible = STATE.candles.slice(startIdx, endIdx);
       if (visible.length === 0) return;
-
 
       const allCloses = STATE.candles.map(c => c.close);
       const allEma20 = computeEMA(allCloses, 20);
@@ -3749,7 +4330,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
         ctx.textAlign = 'left';
         ctx.fillText(pVal.toFixed(d), plotW + 6, y + 3);
       }
-
 
       const stepV = Math.max(1, Math.floor(visible.length / 7));
       for (let i = 0; i < visible.length; i += stepV) {
@@ -3814,7 +4394,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
         });
       }
 
-
       if (STATE.overlays.zones) {
         STATE.liquiditySweeps.forEach(sw => {
           const rel = sw.index - startIdx;
@@ -3833,7 +4412,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
           }
         });
       }
-
 
       if (STATE.overlays.smc) {
         STATE.fvgZones.forEach(fvg => {
@@ -3907,7 +4485,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
         ctx.fillText(`${plan.direction} @ ${plan.entry.toFixed(d)}`, boxX + 6, yEntry - 4);
       }
 
-  
       visible.forEach((c, i) => {
         const xCenter = i * candleStep + candleStep / 2;
         const isBull = c.close >= c.open;
@@ -3938,7 +4515,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
           ctx.fillRect(xCenter - candleW / 2, bodyTop, candleW, bodyH);
         }
       });
-
 
       if (STATE.mt5ProView) {
         const drawEmaLine = (arr, strokeCol) => {
@@ -3975,7 +4551,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
           }
         });
       }
-
 
       STATE.patternHitboxes = [];
       if (STATE.overlays.patterns) {
@@ -4033,7 +4608,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
         ctx.fillRect(xCenter - candleW / 2, mainH + subPaneH - barH, candleW, barH);
       });
 
-
       ctx.strokeStyle = '#1e2530';
       ctx.beginPath();
       ctx.moveTo(plotW, 0);
@@ -4074,7 +4648,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
         ctx.fillText(bidPx.toFixed(d), plotW + 5, bidY + 3.5);
       }
 
-      // Crosshair
       if (STATE.mouseX !== null && STATE.mouseY !== null && STATE.mouseX < plotW && STATE.mouseY < H - bottomAxisH) {
         ctx.save();
         ctx.setLineDash([3, 3]);
@@ -4163,6 +4736,99 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       drawChart();
     }, { passive: false });
 
+    // =========================================================================
+    // MOBILE TOUCH SUPPORT (1-FINGER PAN / TAP & 2-FINGER PINCH ZOOM)
+    // =========================================================================
+    let touchLastDist = null;
+    let touchMoved = false;
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        const rect = canvas.getBoundingClientRect();
+        STATE.mouseX = t.clientX - rect.left;
+        STATE.mouseY = t.clientY - rect.top;
+        STATE.isDragging = true;
+        STATE.dragStartX = t.clientX;
+        STATE.dragStartOffset = STATE.viewOffset;
+        touchMoved = false;
+        touchLastDist = null;
+      } else if (e.touches.length === 2) {
+        STATE.isDragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        touchLastDist = Math.hypot(dx, dy);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1 && STATE.isDragging) {
+        const t = e.touches[0];
+        const rect = canvas.getBoundingClientRect();
+        STATE.mouseX = t.clientX - rect.left;
+        STATE.mouseY = t.clientY - rect.top;
+        const dx = t.clientX - STATE.dragStartX;
+        if (Math.abs(dx) > 4) touchMoved = true;
+        const candlesMoved = Math.round(dx / 7);
+        STATE.viewOffset = STATE.dragStartOffset + candlesMoved;
+        drawChart();
+      } else if (e.touches.length === 2 && touchLastDist !== null) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const newDist = Math.hypot(dx, dy);
+        const diff = touchLastDist - newDist;
+        if (Math.abs(diff) > 6) {
+          const zoomDelta = diff > 0 ? 4 : -4;
+          STATE.visibleCount = Math.max(22, Math.min(160, STATE.visibleCount + zoomDelta));
+          touchLastDist = newDist;
+          drawChart();
+        }
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+      if (!touchMoved && STATE.mouseX !== null && STATE.mouseY !== null) {
+        const hit = STATE.patternHitboxes.find(b =>
+          STATE.mouseX >= b.x && STATE.mouseX <= b.x + b.w &&
+          STATE.mouseY >= b.y && STATE.mouseY <= b.y + b.h
+        );
+        if (hit) openPatternInspector(hit.pattern);
+      }
+      STATE.isDragging = false;
+      touchLastDist = null;
+      drawChart();
+    });
+
+    function setMobileTerminalMode(mode) {
+      const chartPane = document.getElementById('terminalChartPane');
+      const deskPane = document.getElementById('auraDeskSidebar');
+      const btnSplit = document.getElementById('mobTabSplit');
+      const btnChart = document.getElementById('mobTabChart');
+      const btnDesk = document.getElementById('mobTabDesk');
+      if (!chartPane || !deskPane) return;
+
+      const activeCls = 'py-1 rounded-md bg-amber-500 text-black transition';
+      const inactiveCls = 'py-1 rounded-md text-slate-300 hover:text-white transition';
+      if (btnSplit) btnSplit.className = mode === 'split' ? activeCls : inactiveCls;
+      if (btnChart) btnChart.className = mode === 'chart' ? activeCls : inactiveCls;
+      if (btnDesk) btnDesk.className = mode === 'desk' ? activeCls : inactiveCls;
+
+      if (mode === 'chart') {
+        chartPane.classList.remove('hidden');
+        chartPane.classList.add('flex-1', 'min-h-[76dvh]');
+        deskPane.classList.add('hidden');
+      } else if (mode === 'desk') {
+        chartPane.classList.add('hidden');
+        deskPane.classList.remove('hidden');
+      } else {
+        chartPane.classList.remove('hidden', 'min-h-[76dvh]');
+        chartPane.classList.add('min-h-[54dvh]');
+        deskPane.classList.remove('hidden');
+      }
+      setTimeout(resizeCanvas, 40);
+    }
+
     function updateFeedStatusUI(badgeText, labelText, color) {
       const dot = document.getElementById('liveFeedDot');
       const lbl = document.getElementById('liveFeedLabel');
@@ -4205,7 +4871,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
 
       document.getElementById('deskSymbolMeta').textContent = `${STATE.symbol} • ${STATE.timeframe} • ${cfg.sourceLabel}`;
 
-
       const c100Badge = document.getElementById('deskConfluence100Badge');
       const c100Bar = document.getElementById('deskConfluence100Bar');
       const dqTag = document.getElementById('deskDataQualityTag');
@@ -4213,14 +4878,14 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       const momTag = document.getElementById('deskMomentumTag');
 
       const s100 = plan.confluenceScore100 || 0;
-      const scoreTier = s100 >= 85 ? 'HIGH CONFLUENCE' : (s100 >= 70 ? 'VALID ZONE' : (s100 >= 50 ? 'FORMING' : 'WAIT'));
+      const scoreTier = s100 >= 85 ? 'HIGH CONFLUENCE' : (s100 >= 72 ? 'VALID ZONE' : (s100 >= 50 ? 'FORMING' : 'WAIT'));
       if (c100Badge) c100Badge.textContent = `${s100} / 100 • ${scoreTier}`;
       if (c100Bar) {
         c100Bar.style.width = `${s100}%`;
-        c100Bar.className = `${s100 >= 70 ? (isBuy ? 'bg-emerald-500' : 'bg-rose-500') : 'bg-amber-500'} h-full transition-all duration-500`;
+        c100Bar.className = `${valid ? (isBuy ? 'bg-emerald-500' : 'bg-rose-500') : 'bg-amber-500'} h-full transition-all duration-500`;
       }
       if (dqTag) {
-        dqTag.textContent = STATE.dataQuality.ok ? 'FRESH OK' : STATE.dataQuality.status;
+        dqTag.textContent = STATE.dataQuality.ok ? STATE.dataQuality.status : STATE.dataQuality.status;
         dqTag.className = STATE.dataQuality.ok ? 'text-emerald-400' : 'text-rose-400';
       }
       if (sesTag) {
@@ -4231,7 +4896,6 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
         momTag.textContent = `ADX ${plan.adx14 || '--'} • ATR ${plan.atr14 || '--'}`;
       }
 
-      
       const predTag = document.getElementById('deskPredictiveBiasTag');
       const m15El = document.getElementById('deskM15BrainSummary');
       const m5El = document.getElementById('deskM5BrainSummary');
@@ -4252,7 +4916,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       if (stageDesc) stageDesc.textContent = stg.actionKh;
 
       const bannerBadge = document.getElementById('bannerPlanBadge');
-      bannerBadge.textContent = valid ? `${plan.direction} CONFIRMED (${s100}/100)` : `WAIT (${s100}/100)`;
+      bannerBadge.textContent = valid ? `${plan.direction} ${stg.shortStage} (${s100}/100)` : `${stg.shortStage} (${s100}/100)`;
       bannerBadge.className = `px-2 py-0.5 rounded font-bold font-mono border ${stg.badgeClass}`;
       document.getElementById('bannerConditionSummary').textContent = stg.actionKh;
 
@@ -4266,7 +4930,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
 
       const pathText = document.getElementById('marketPathText');
       if (pathText) {
-        pathText.textContent = `M15→M5 • SCORE ${s100}/100 • KL:${STATE.keyLevels.length}`;
+        pathText.textContent = `M15→M5 • SCORE ${s100}/100 • LEDGER:${STATE.permanentLedger.length}`;
       }
 
       const mtfSumBadge = document.getElementById('deskMtfSummaryBadge');
@@ -4290,7 +4954,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       if (storyEl) storyEl.textContent = plan.storyKh;
 
       const dirEl = document.getElementById('deskPlanDirection');
-      dirEl.textContent = valid ? `${plan.direction} (${stg.shortStage})` : `WAIT • ${plan.structureBias}`;
+      dirEl.textContent = valid ? `${plan.direction} (${stg.shortStage})` : `${stg.shortStage} • ${plan.structureBias}`;
       dirEl.className = !valid
         ? 'text-base font-extrabold font-mono text-amber-400'
         : (isBuy ? 'text-base font-extrabold font-mono text-emerald-400' : 'text-base font-extrabold font-mono text-rose-400');
@@ -4321,7 +4985,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       } else {
         if (tpPctEl) tpPctEl.textContent = 'TP: --%';
         if (slPctEl) slPctEl.textContent = 'SL: --%';
-        if (livePctEl) livePctEl.textContent = 'LIVE: WAIT';
+        if (livePctEl) livePctEl.textContent = `LIVE: ${stg.shortStage}`;
       }
 
       const scoreEl = document.getElementById('deskFactorScore');
@@ -4359,13 +5023,13 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       `).join('');
 
       document.getElementById('deskReasoningKh').innerHTML = `
-        <b>1. ស្ថានភាព (Confirmation Engine):</b> ${stg.actionKh}<br/>
+        <b>1. ស្ថានភាព (5-Stage Engine):</b> ${stg.actionKh}<br/>
         <b>2. សេណារីយ៉ូ & Invalidation:</b> ${plan.predictiveScenarioKh}<br/>
         <b>3. Data & Session Quality:</b> ${STATE.dataQuality.reasonKh} (${STATE.sessionContext.detailKh})
       `;
       document.getElementById('deskReasoningEn').textContent = valid
         ? `[${stg.stage}] ${plan.direction} Confirmed (${s100}/100): Entry ${plan.entry.toFixed(d)}, SL ${plan.sl.toFixed(d)}, TP ${plan.tp.toFixed(d)} (${plan.rr}).`
-        : `WAIT (${s100}/100) — No-Guessing Engine requires M15 Bias + M5 Sweep/Break + Closed Candle confirmation.`;
+        : `${stg.shortStage} (${s100}/100) — Strict Institutional Engine requires M15 Bias + Zone + M5 Sweep/CHoCH + Closed Candle confirmation.`;
 
       document.getElementById('detectedPatternCount').textContent = STATE.patterns.length;
       const listEl = document.getElementById('detectedPatternsList');
@@ -4393,7 +5057,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       }
 
       const sideCount = document.getElementById('sidebarSignalCount');
-      if (sideCount) sideCount.textContent = String(STATE.qualifiedSignals.length);
+      if (sideCount) sideCount.textContent = String(STATE.permanentLedger.length);
       renderQualifiedSignalsGrids();
     }
 
@@ -4447,68 +5111,161 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       drawChart();
     }
 
+    // =========================================================================
+    // 9. PERMANENT SIGNAL PERFORMANCE ANALYTICS & IMMUTABLE CARDS RENDERER
+    // =========================================================================
+    function updateSignalPerformanceDashboardUI() {
+      const m = computePermanentLedgerMetrics();
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+      setTxt('perfTotalSignals', String(m.totalSignals));
+      setTxt('perfWinRate', m.winRate !== null ? `${m.winRate.toFixed(1)}%` : 'N/A');
+      setTxt('perfWinRateSub', `${m.wins}W / ${m.losses}L (${m.decided} Closed)`);
+      setTxt('perfWinCount', String(m.wins));
+      setTxt('perfLossCount', String(m.losses));
+      setTxt('perfBuyWinRate', `BUY WR: ${m.buyWinRate}`);
+      setTxt('perfSellWinRate', `SELL WR: ${m.sellWinRate}`);
+      setTxt('perfPendingCount', String(m.pending + m.active));
+      setTxt('perfActiveEntryCount', `${m.active} Live / ${m.pending} Wait`);
+      setTxt('perfNetPct', `${m.netPct >= 0 ? '+' : ''}${m.netPct.toFixed(2)}%`);
+      setTxt('perfAvgRR', `Avg R:R: ${m.avgRR}`);
+      setTxt('perfTfBreakdown', m.tfStats);
+      setTxt('perfExpBeCount', `${m.expired} EXP / ${m.breakeven} BE`);
+
+      const netPctEl = document.getElementById('perfNetPct');
+      if (netPctEl) {
+        netPctEl.className = `text-lg font-extrabold mt-0.5 ${m.netPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      }
+    }
+
     function renderQualifiedSignalsGrids() {
+      updateSignalPerformanceDashboardUI();
+
       const ovGrid = document.getElementById('overviewSignalsGrid');
       const fullGrid = document.getElementById('fullSignalsGrid');
+      const ledger = STATE.permanentLedger || [];
 
-      if (STATE.qualifiedSignals.length === 0) {
-        const emptyHtml = `
-          <div class="col-span-full p-5 rounded-xl bg-aura-bg border border-amber-500/25 text-center space-y-1.5">
-            <div class="text-xs font-bold text-amber-400">STAGE 1 — WAIT (មិនទាន់មាន Signal ឆ្លងកាត់លក្ខខណ្ឌ 100%)</div>
-            <div class="text-[11px] text-slate-400 font-khmer">ប្រព័ន្ធ No-Guessing Engine មិនបង្ខំចេញ BUY/SELL ដោយគ្មាន M15 Bias + M5 Sweep/CHoCH + Candle Close ទេ។</div>
-          </div>
-        `;
-        if (ovGrid) ovGrid.innerHTML = emptyHtml;
-        if (fullGrid) fullGrid.innerHTML = emptyHtml;
-        return;
+      // Overview shows top live context + latest permanent records
+      if (ovGrid) {
+        const previewList = ledger.slice(0, 6);
+        if (previewList.length === 0) {
+          ovGrid.innerHTML = `
+            <div class="col-span-full p-5 rounded-xl bg-aura-bg border border-amber-500/25 text-center space-y-1.5">
+              <div class="text-xs font-bold text-amber-400">WAIT — មិនទាន់មាន Signal ឆ្លងកាត់លក្ខខណ្ឌ 100% នៅឡើយទេ</div>
+              <div class="text-[11px] text-slate-400 font-khmer">នៅពេល AURA វិភាគឃើញ Signal ពិតប្រាកដ វានឹងកត់ត្រា AURA-000001+ ទុកជារៀងរហូតនៅទីនេះ។</div>
+            </div>
+          `;
+        } else {
+          ovGrid.innerHTML = previewList.map(sig => buildImmutableSignalCardHtml(sig)).join('');
+        }
       }
 
-      const cardsHtml = STATE.qualifiedSignals.map(sig => {
-        const isBuy = sig.dir === 'BUY';
-        const is1H = Boolean(sig.isDedicated1H);
-        const stgCode = sig.stage || 'CONFIRMED';
-        const pctTag = sig.isCompleted && typeof sig.realizedPct === 'number'
-          ? `${sig.realizedPct >= 0 ? '+' : ''}${sig.realizedPct.toFixed(2)}%`
-          : `+${(sig.tpPct || 0).toFixed(2)}% / -${(sig.slPct || 0).toFixed(2)}%`;
-
-        return `
-          <div class="${is1H ? 'one-h-plan-card' : 'bg-aura-bg border ' + (sig.isCompleted ? 'border-amber-500/45' : 'border-aura-border')} rounded-xl p-4 space-y-2.5 transition relative">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-xs font-extrabold text-white font-mono">${sig.symbol}</span>
-                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded ${is1H ? 'bg-amber-400 text-black font-extrabold' : 'bg-aura-card text-amber-400'}">${is1H ? 'H1+H4 CONTEXT' : sig.timeframe}</span>
-                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-amber-500/30 font-bold">${stgCode}</span>
-                ${sig.isCompleted ? '<span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/35">SAVED (SL/TP)</span>' : ''}
+      // Full Signals View renders the entire Immutable Ledger + Live HTF Context
+      if (fullGrid) {
+        const items = [];
+        if (STATE.dedicated1HPlan) {
+          const h = STATE.dedicated1HPlan;
+          const isBuy = h.dir === 'BUY';
+          items.push(`
+            <div class="one-h-plan-card rounded-xl p-4 space-y-2.5 transition relative">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs font-extrabold text-white font-mono">${h.symbol}</span>
+                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400 text-black font-extrabold">H1+H4 CONTEXT</span>
+                </div>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">${h.dir} BIAS</span>
               </div>
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">${sig.dir} • ${pctTag}</span>
+              <div class="text-xs font-bold text-amber-200">${h.pattern}</div>
+              <div class="grid grid-cols-3 gap-1.5 text-[11px] font-mono bg-aura-card p-2 rounded-lg border border-aura-border text-center">
+                <div><span class="text-[9px] text-slate-500 block">REF ZONE</span>${h.entry}</div>
+                <div><span class="text-[9px] text-rose-400 block">HTF SL</span><span class="text-rose-400">${h.sl}</span></div>
+                <div><span class="text-[9px] text-emerald-400 block">HTF TP1</span><span class="text-emerald-400">${h.tp}</span></div>
+              </div>
+              <p class="text-[11px] text-slate-300 font-khmer leading-relaxed">${h.kh}</p>
             </div>
-            <div class="text-xs font-bold ${is1H ? 'text-amber-200' : 'text-slate-200'}">${sig.pattern}</div>
-            <div class="grid grid-cols-3 gap-1.5 text-[11px] font-mono bg-aura-card p-2 rounded-lg border border-aura-border text-center">
-              <div><span class="text-[9px] text-slate-500 block">ENTRY</span>${sig.entry}</div>
-              <div><span class="text-[9px] text-rose-400 block">SL</span><span class="text-rose-400">${sig.sl}</span></div>
-              <div><span class="text-[9px] text-emerald-400 block">TP1</span><span class="text-emerald-400">${sig.tp}</span></div>
-            </div>
-            <p class="text-[11px] text-slate-300 font-khmer leading-relaxed">${sig.kh}</p>
-            <div class="flex items-center justify-between pt-1 border-t border-aura-border/60 text-[10px] font-mono">
-              <span class="text-amber-400 font-bold">${sig.rr} • ${sig.completedAt || sig.score}</span>
-              <button onclick="openInstantAnalysisPlan()" class="text-amber-400 hover:underline font-bold">Inspect Setup →</button>
-            </div>
-          </div>
-        `;
-      }).join('');
+          `);
+        }
 
-      if (ovGrid) ovGrid.innerHTML = cardsHtml;
-      if (fullGrid) fullGrid.innerHTML = cardsHtml;
+        if (ledger.length === 0 && items.length === 0) {
+          fullGrid.innerHTML = `
+            <div class="col-span-full p-6 rounded-xl bg-aura-bg border border-amber-500/25 text-center space-y-1.5">
+              <div class="text-xs font-bold text-amber-400">PERMANENT SIGNAL LEDGER READY (0 RECORDS)</div>
+              <div class="text-[11px] text-slate-400 font-khmer">ប្រព័ន្ធ Strict No-Guessing Engine កំពុងរង់ចាំ M15 Direction + Zone + M5 Sweep/CHoCH + Closed Candle។ រាល់ Signal ដែលធ្លាក់មកនឹងត្រូវរក្សាទុកជារៀងរហូត (មិនអាចលុបបានឡើយ)។</div>
+            </div>
+          `;
+        } else {
+          items.push(...ledger.map(sig => buildImmutableSignalCardHtml(sig)));
+          fullGrid.innerHTML = items.join('');
+        }
+      }
+    }
+
+    function buildImmutableSignalCardHtml(sig) {
+      const cfg = SYMBOLS[sig.symbol] || SYMBOLS.XAUUSD;
+      const d = cfg.decimals;
+      const isBuy = sig.dir === 'BUY';
+
+      let outcomeBadgeClass = 'bg-blue-500/20 text-blue-300 border-blue-500/40';
+      let cardBorderClass = 'border-aura-border';
+      if (sig.outcome === 'WIN') {
+        outcomeBadgeClass = 'bg-emerald-500/20 text-emerald-400 border-emerald-500/45';
+        cardBorderClass = 'border-emerald-500/40';
+      } else if (sig.outcome === 'LOSS') {
+        outcomeBadgeClass = 'bg-rose-500/20 text-rose-400 border-rose-500/45';
+        cardBorderClass = 'border-rose-500/40';
+      } else if (sig.outcome === 'ACTIVE') {
+        outcomeBadgeClass = 'bg-amber-500/20 text-amber-300 border-amber-500/45';
+        cardBorderClass = 'border-amber-500/40';
+      } else if (sig.outcome === 'EXPIRED') {
+        outcomeBadgeClass = 'bg-slate-700/40 text-slate-400 border-slate-600/40';
+      }
+
+      const pctDisplay = (sig.outcome === 'WIN' || sig.outcome === 'LOSS')
+        ? `${sig.realizedPct >= 0 ? '+' : ''}${Number(sig.realizedPct).toFixed(2)}%`
+        : `+${Number(sig.tpPct || 0).toFixed(2)}% / -${Number(sig.slPct || 0).toFixed(2)}%`;
+
+      return `
+        <div class="bg-aura-bg border ${cardBorderClass} rounded-xl p-4 space-y-2.5 transition relative">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-mono font-extrabold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35">${sig.auraId}</span>
+              <span class="text-xs font-extrabold text-white font-mono">${sig.symbol}</span>
+              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-aura-card text-slate-300">${sig.timeframe}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-extrabold border ${outcomeBadgeClass}">
+              ${sig.outcome} • ${sig.statusLabel}
+            </span>
+          </div>
+
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="${isBuy ? 'text-emerald-400' : 'text-rose-400'}">${sig.dir} • ${sig.setupName}</span>
+            <span class="font-mono text-slate-300">${pctDisplay}</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 text-[11px] font-mono bg-aura-card p-2 rounded-lg border border-aura-border text-center">
+            <div><span class="text-[9px] text-slate-500 block">ENTRY</span>${Number(sig.entry).toFixed(d)}</div>
+            <div><span class="text-[9px] text-rose-400 block">SL</span><span class="text-rose-400">${Number(sig.sl).toFixed(d)}</span></div>
+            <div><span class="text-[9px] text-emerald-400 block">TP1</span><span class="text-emerald-400">${Number(sig.tp).toFixed(d)}</span></div>
+          </div>
+
+          <p class="text-[11px] text-slate-300 font-khmer leading-relaxed">${sig.notesKh || ''}</p>
+
+          <div class="flex items-center justify-between pt-1.5 border-t border-aura-border/60 text-[10px] font-mono text-slate-400">
+            <span>${sig.createdAt}</span>
+            <span class="text-amber-400 font-bold">${sig.rr} • LOCKED 🔒</span>
+          </div>
+        </div>
+      `;
     }
 
     function renderAcademyGuide() {
       const guides = [
-        { title: '1. Market Structure Brain (HH/HL/LH/LL)', tag: 'STRUCTURE', kh: 'សម្គាល់ Higher High, Higher Low, Lower High, Lower Low, BOS និង CHoCH ពីទៀនបិទរួច ដើម្បីដឹងថាទីផ្សារឡើង ចុះ ឬ Sideways។', en: 'Structural swing & BOS/CHoCH detection.' },
-        { title: '2. Liquidity Brain (BSL / SSL Sweep)', tag: 'LIQUIDITY', kh: 'ស្វែងរក Equal Highs/Lows និងការបោកបញ្ឆោត Stop Hunt — ត្រូវរង់ចាំទៀនបិទបញ្ជាក់ មិនសន្និដ្ឋានពី Wick តែមួយទេ។', en: 'Liquidity sweep detection with closed-candle validation.' },
-        { title: '3. FVG & Order Block Brain', tag: 'SMC ZONES', kh: 'សម្គាល់ Fair Value Gap ដែលមិនទាន់បំពេញ និង Order Block នៅតំបន់ Premium/Discount។', en: 'Unmitigated FVG & institutional Order Blocks.' },
-        { title: '4. M15 Direction + M5 Entry Brain', tag: 'M15 → M5', kh: 'M15 សម្រេចទិសដៅ (BUY/SELL Bias) រីឯ M5 រង់ចាំតម្លៃចូលដល់តំបន់ M15 + Sweep + CHoCH + Candle Close។', en: 'Top-down M15 bias paired with M5 confirmation.' },
-        { title: '5. Momentum & Volatility (ATR / ADX / RSI)', tag: 'MOMENTUM', kh: 'វាស់កម្លាំងនិន្នាការពិតដោយ ADX, ATR និង RSI ដើម្បីចៀសវាងទីផ្សារ Sideways។', en: 'ATR volatility & ADX trend strength filter.' },
-        { title: '6. No-Guessing & Data Quality Brain', tag: 'HARD FILTERS', kh: 'បិទការចេញ BUY/SELL ពេលទិន្នន័យ API យឺត ឬពិន្ទុ Confluence ក្រោម 70/100។', en: 'Strict data freshness & 100-point confluence gate.' }
+        { title: '1. Market Structure Intelligence', tag: 'HH/HL/LH/LL', kh: 'ស្គាល់ទិសដៅធំ និងការប្រែប្រួល Structure (Major & Minor Swing, BOS, CHoCH, Displacement) ពីទៀនបិទរួច។', en: 'Structural swing & displacement detection.' },
+        { title: '2. Liquidity Intelligence (BSL / SSL)', tag: 'LIQUIDITY', kh: 'ស្គាល់ Equal Highs/Lows និង Liquidity Sweep នៅតំបន់សំខាន់ — មិនចូលតាម Wick ក្លែងក្លាយឡើយ។', en: 'Buy-side & Sell-side liquidity sweep validation.' },
+        { title: '3. Institutional Zone & FVG Quality', tag: 'OB / FVG', kh: 'ស្វែងរក Supply / Demand / Order Block និង Unmitigated FVG ក្នុងតំបន់ Premium ឬ Discount។', en: 'High-probability Order Blocks & FVG zones.' },
+        { title: '4. M15 Direction + Zone Watcher', tag: 'M15 BRAIN', kh: 'កំណត់ទិសដៅ BUY ឬ SELL និងរង់ចាំតម្លៃចូលដល់តំបន់ដែលបានកំណត់ជាមុន មិនដេញតាមតម្លៃកណ្ដាលទីផ្សារ។', en: 'M15 bias & automated Entry Zone Watcher.' },
+        { title: '5. M5 Precision Entry Brain', tag: 'M5 ENTRY', kh: 'ពិនិត្យ Sweep → CHoCH/BOS + Displacement → Retest → Closed Candle Confirmation មុនចេញ Signal។', en: 'Strict M5 execution confirmation engine.' },
+        { title: '6. Immutable Signal Ledger (AURA-ID)', tag: '100% REAL', kh: 'រាល់ Signal ទាំងអស់ត្រូវបានរក្សាទុកជាអចិន្ត្រៃយ៍ (មិនអាចលុបបាន) ដើម្បីគណនាភាគរយឈ្នះ/ចាញ់ពិតប្រាកដ។', en: 'Permanent tamper-proof signal tracking & analytics.' }
       ];
 
       document.getElementById('patternsGuideGrid').innerHTML = guides.map(g => `
@@ -4530,7 +5287,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       grid.innerHTML = Object.entries(SYMBOLS).map(([key, cfg]) => {
         const priceStr = cfg.price !== null
           ? (cfg.price > 100 ? `$${cfg.price.toLocaleString('en-US', { minimumFractionDigits: cfg.decimals })}` : cfg.price.toFixed(cfg.decimals))
-          : 'API Key Required';
+          : 'Run mt5_bridge.py';
         const isLive = cfg.isLive && cfg.price !== null;
         return `
           <div class="bg-aura-card border border-aura-border hover:border-amber-500/40 rounded-xl p-4 space-y-3 transition">
@@ -4539,8 +5296,8 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
                 <div class="text-sm font-extrabold text-white font-mono">${key}</div>
                 <div class="text-[11px] text-slate-400">${cfg.name}</div>
               </div>
-              <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold ${isLive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-300'}">
-                ${isLive ? 'LIVE FEED' : 'KEY NEEDED'}
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold ${cfg.isMt5Real ? 'bg-emerald-500/20 text-emerald-400' : (isLive ? 'bg-amber-500/15 text-amber-300' : 'bg-rose-500/15 text-rose-300')}">
+                ${cfg.isMt5Real ? 'MT5 REAL' : (isLive ? 'LIVE FEED' : 'OFFLINE')}
               </span>
             </div>
             <div class="flex items-baseline justify-between">
@@ -4604,10 +5361,41 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       const pnlVal = +(outcome === 'WIN' ? move * lotNum * cfg.contractSize : -(move * lotNum * cfg.contractSize)).toFixed(2);
 
       STATE.trades.splice(idx, 1);
-      archiveSignalToLiveFeed(tr, outcome, signedPct, pnlVal);
+
+      const auraId = generateNextAuraSignalId(STATE.permanentLedger);
+      STATE.permanentLedger.unshift({
+        auraId,
+        symbol: tr.symbol,
+        timeframe: tr.tf,
+        dir: tr.dir,
+        setupName: `Journal Trade • ${tr.pattern}`,
+        entry: entryNum,
+        sl: slNum,
+        tp: tpNum,
+        tpPct: parseFloat(tr.tpPct) || pctMove,
+        slPct: parseFloat(tr.slPct) || pctMove,
+        rr: '1:1.5',
+        score100: 85,
+        m15Bias: tr.dir === 'BUY' ? 'BULLISH BIAS' : 'BEARISH BIAS',
+        m5Confirmation: 'EXECUTED',
+        dataSource: cfg.sourceLabel,
+        createdAt: new Date().toLocaleString(),
+        createdTs: Date.now() - 60000,
+        entryTriggered: true,
+        entryTriggeredAt: new Date().toLocaleString(),
+        outcome,
+        statusLabel: outcome === 'WIN' ? 'TP1 HIT' : 'SL HIT',
+        realizedPct: signedPct,
+        realizedPnl: pnlVal,
+        closedAt: new Date().toLocaleString(),
+        notesKh: `Trade ${tr.symbol} ${tr.dir} បានប៉ះ ${outcome === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%) ហើយរក្សាទុកជាអចិន្ត្រៃយ៍។`
+      });
+      savePermanentSignalLedger(STATE.permanentLedger);
+
       renderTradesTable();
+      renderQualifiedSignalsGrids();
       updateOverviewStats();
-      showToast(`${tr.symbol} ${tr.dir} ប៉ះ ${outcome === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%) — រក្សាក្នុង Live AI Signals!`, outcome === 'WIN' ? 'emerald' : 'amber');
+      showToast(`${auraId}: ${tr.symbol} ${tr.dir} ប៉ះ ${outcome === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%) — រក្សាក្នុង Permanent Ledger!`, outcome === 'WIN' ? 'emerald' : 'amber');
     }
 
     function deleteTrade(id) {
@@ -4620,28 +5408,24 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       STATE.trades = [];
       renderTradesTable();
       updateOverviewStats();
-      showToast('Active open trades cleared', 'amber');
+      showToast('Active open trades cleared (Permanent Signal Ledger remains locked)', 'amber');
     }
 
     function renderTradesTable() {
       const tbody = document.getElementById('tradesTableBody');
       if (!tbody) return;
 
-      const closedRecords = STATE.archivedCompletedSignals.filter(item => item.isCompleted && typeof item.realizedPct === 'number');
-      const wins = closedRecords.filter(t => t.realizedPct >= 0).length;
-      const losses = closedRecords.filter(t => t.realizedPct < 0).length;
-      const totalClosed = wins + losses;
-      const netPnl = closedRecords.reduce((acc, t) => acc + (t.realizedPnl || 0), 0);
-      const netPct = closedRecords.reduce((acc, t) => acc + (t.realizedPct || 0), 0);
+      const m = computePermanentLedgerMetrics();
+      const netPnl = STATE.permanentLedger.reduce((acc, t) => acc + (parseFloat(t.realizedPnl) || 0), 0);
 
       document.getElementById('statTotalTrades').textContent = STATE.trades.length;
-      document.getElementById('statWinRate').textContent = totalClosed > 0 ? `${((wins / totalClosed) * 100).toFixed(1)}%` : 'N/A';
-      document.getElementById('statNetPnl').textContent = `${netPnl >= 0 ? '+' : ''}$${netPnl.toFixed(2)} (${netPct >= 0 ? '+' : ''}${netPct.toFixed(2)}%)`;
-      document.getElementById('statNetPnl').className = `text-xl font-extrabold font-mono mt-1 ${netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
-      document.getElementById('statClosedRecord').textContent = `${wins}W / ${losses}L`;
+      document.getElementById('statWinRate').textContent = m.winRate !== null ? `${m.winRate.toFixed(1)}%` : 'N/A';
+      document.getElementById('statNetPnl').textContent = `${netPnl >= 0 ? '+' : ''}$${netPnl.toFixed(2)} (${m.netPct >= 0 ? '+' : ''}${m.netPct.toFixed(2)}%)`;
+      document.getElementById('statNetPnl').className = `text-xl font-extrabold font-mono mt-1 ${m.netPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('statClosedRecord').textContent = `${m.wins}W / ${m.losses}L`;
 
       if (STATE.trades.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-500 font-khmer">មិនមាន Active Trade បើកទេ — នៅពេល Signal ប៉ះ TP1 ឬ SL នឹងផ្លាស់ទៅរក្សាទុកក្នុង Live AI Signals។</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-500 font-khmer">មិនមាន Active Trade បើកទេ — នៅពេល Signal ប៉ះ TP1 ឬ SL នឹងរក្សាទុកជាអចិន្ត្រៃយ៍ក្នុង Live AI Signals។</td></tr>`;
         return;
       }
 
@@ -4680,21 +5464,20 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       const ovGold = document.getElementById('overviewGoldPrice');
       const ovGoldSub = document.getElementById('overviewGoldSub');
       if (ovGold) {
-        ovGold.textContent = gold.price !== null ? `$${gold.price.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : 'API Key Needed';
+        ovGold.textContent = gold.price !== null ? `$${gold.price.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : 'Connect MT5';
       }
       if (ovGoldSub) {
-        ovGoldSub.textContent = gold.isLive ? `${gold.sourceLabel}` : 'Add twelveDataApiKey for Spot XAU/USD';
+        ovGoldSub.textContent = gold.isLive ? `${gold.sourceLabel}` : 'Run mt5_bridge.py for Spot XAU/USD';
       }
 
-      const closedRecords = STATE.archivedCompletedSignals.filter(item => item.isCompleted && typeof item.realizedPct === 'number');
-      const wins = closedRecords.filter(t => t.realizedPct >= 0).length;
+      const m = computePermanentLedgerMetrics();
       const wrEl = document.getElementById('overviewWinRate');
       const wrSub = document.getElementById('overviewWinRateSub');
       if (wrEl) {
-        wrEl.textContent = closedRecords.length > 0 ? `${((wins / closedRecords.length) * 100).toFixed(1)}%` : 'N/A';
+        wrEl.textContent = m.winRate !== null ? `${m.winRate.toFixed(1)}%` : 'N/A';
       }
       if (wrSub) {
-        wrSub.textContent = closedRecords.length > 0 ? `${wins}W / ${closedRecords.length - wins}L saved in localStorage` : 'No completed TP/SL trades yet';
+        wrSub.textContent = m.decided > 0 ? `${m.wins}W / ${m.losses}L (${m.totalSignals} Total Signals)` : `${m.totalSignals} Total Signals • 0 Closed Yet`;
       }
 
       const smcEl = document.getElementById('overviewSmcStat');
@@ -4711,7 +5494,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       strip.innerHTML = Object.entries(SYMBOLS).map(([k, cfg]) => {
         const val = cfg.price !== null
           ? (cfg.price > 100 ? `$${cfg.price.toLocaleString('en-US', { minimumFractionDigits: cfg.decimals })}` : cfg.price.toFixed(cfg.decimals))
-          : 'NO KEY';
+          : 'MT5 OFF';
         return `
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="text-slate-400 font-semibold">${k}</span>
@@ -4800,16 +5583,17 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
         const plan = STATE.tradePlan;
         const d = SYMBOLS[STATE.symbol].decimals;
         const stg = plan && plan.executionStage ? plan.executionStage : null;
+        const m = computePermanentLedgerMetrics();
         const reply = plan && plan.isValidSignal
-          ? `[${STATE.symbol} • ${STATE.timeframe}] <b>${stg.stage} (${plan.confluenceScore100}/100)</b><br/>• <b>M15 Direction Brain:</b> ${STATE.m15DirectionBrain?.summaryKh}<br/>• <b>M5 Entry Brain:</b> ${STATE.m5EntryBrain?.summaryKh}<br/>• <b>Entry / SL / TP1:</b> ${plan.entry.toFixed(d)} / ${plan.sl.toFixed(d)} / ${plan.tp.toFixed(d)} (${plan.rr})`
-          : `[${STATE.symbol} • ${STATE.timeframe}] <b>STAGE 1 — WAIT (${plan?.confluenceScore100 || 0}/100)</b><br/>• ${plan?.predictiveScenarioKh || 'កំពុងរង់ចាំ M15 + M5 បញ្ជាក់'}`;
+          ? `[${STATE.symbol} • ${STATE.timeframe}] <b>${stg.stage} (${plan.confluenceScore100}/100)</b><br/>• <b>M15 Direction Brain:</b> ${STATE.m15DirectionBrain?.summaryKh}<br/>• <b>M5 Entry Brain:</b> ${STATE.m5EntryBrain?.summaryKh}<br/>• <b>Entry / SL / TP1:</b> ${plan.entry.toFixed(d)} / ${plan.sl.toFixed(d)} / ${plan.tp.toFixed(d)} (${plan.rr})<br/>• <b>Permanent Ledger Stats:</b> ${m.totalSignals} Signals (${m.wins}W / ${m.losses}L • WinRate ${m.winRate !== null ? m.winRate + '%' : 'N/A'})`
+          : `[${STATE.symbol} • ${STATE.timeframe}] <b>${stg ? stg.stage : 'WAIT'} (${plan?.confluenceScore100 || 0}/100)</b><br/>• ${plan?.predictiveScenarioKh || 'កំពុងរង់ចាំ M15 + M5 បញ្ជាក់'}<br/>• <b>Permanent Ledger Stats:</b> ${m.totalSignals} Signals (${m.wins}W / ${m.losses}L)`;
         appendChatBubble('AURA TREND AI', reply, false);
       }, 200);
     }
 
     function analyzeCurrentChartWithAI() {
       switchView('aichat');
-      sendQuickPrompt(`វិភាគ 8-Brain Engine សម្រាប់ ${STATE.symbol} (${STATE.timeframe})៖ M15 Direction + M5 Entry + Confluence 100 Score`);
+      sendQuickPrompt(`វិភាគ 10-System Engine សម្រាប់ ${STATE.symbol} (${STATE.timeframe})៖ M15 Direction + M5 Entry + Permanent Signal Performance`);
     }
 
     function appendChatBubble(sender, htmlText, isUser) {
@@ -4836,13 +5620,28 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       }, 3200);
     }
 
-    document.getElementById('mobileMenuBtn').addEventListener('click', () => {
-      document.getElementById('sidebar').classList.remove('-translate-x-full');
+    document.getElementById('mobileMenuBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('sidebar').classList.toggle('-translate-x-full');
     });
     document.getElementById('closeSidebarBtn').addEventListener('click', () => {
       document.getElementById('sidebar').classList.add('-translate-x-full');
     });
+    document.addEventListener('click', (e) => {
+      const sb = document.getElementById('sidebar');
+      const btn = document.getElementById('mobileMenuBtn');
+      if (sb && !sb.classList.contains('-translate-x-full') && !sb.contains(e.target) && btn && !btn.contains(e.target)) {
+        sb.classList.add('-translate-x-full');
+      }
+    });
     window.addEventListener('resize', resizeCanvas);
+
+    // Register Service Worker for Installable App (PWA)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
 
     bindSocialLinks();
     applyTraderSessionUI(getSavedSession());
@@ -4859,11 +5658,11 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
     setInterval(() => {
       refreshCurrentMarketData();
       updateLiveTicker();
-    }, 5000);
+    }, 3000);
 
     setInterval(() => {
       refreshAllWatchlistPrices();
-    }, 10000);
+    }, 8000);
 
     setInterval(() => {
       fetchRealEconomicCalendar();

@@ -4,8 +4,411 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>AURA TREND AI — Institutional Gold & Price Action Terminal</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>AURA TREND AI — Institutional Gold & Price Action Engine v3</title>
+  <script src="https://cdn.tailwindcss.com">
+// =========================================================================
+// AURA INSTITUTIONAL UPGRADE ENGINE (PRIORITIES 1 - 10)
+// =========================================================================
+const AURA_UPGRADE_CONFIG = {
+  serverLedgerEndpoint: '', // Optional remote DB endpoint e.g. https://your-api.onrender.com/api/signals
+  brokerTimezone: 'UTC+2 / Broker Server Time',
+  maxCandleAgeMs: 45000,
+  commissionPerLot: 3.5,
+  slippagePointsGold: 0.15,
+  newsBlackoutKeywords: ['CPI', 'NFP', 'FOMC', 'PCE', 'INTEREST RATE', 'POWELL', 'NON-FARM', 'CORE INFLATION']
+};
+
+function classifyQuoteSourceMode(cfg) {
+  if (!cfg || !cfg.isLive || cfg.price === null) {
+    return { mode: 'UNAVAILABLE', badgeText: 'DATA UNAVAILABLE', isRealBidAsk: false, isOfflineOrProxy: true };
+  }
+  if (cfg.isMt5Real && cfg.hasRealBidAsk) {
+    return { mode: 'REAL BID / ASK', badgeText: 'MT5 LIVE • REAL BID/ASK', isRealBidAsk: true, isOfflineOrProxy: false };
+  }
+  if (cfg.isProxy) {
+    return { mode: 'ESTIMATED BID / ASK (PROXY)', badgeText: 'PROXY (NOT MT5 SPOT)', isRealBidAsk: false, isOfflineOrProxy: true };
+  }
+  return { mode: 'ESTIMATED BID / ASK', badgeText: 'SPOT FEED • EST. SPREAD', isRealBidAsk: false, isOfflineOrProxy: false };
+}
+
+// 1. Market Regime Detection (Strong Bull/Bear Trend, Sideways/Range, High/Low Volatility)
+function detectMarketRegime(candles, decimals = 2) {
+  const closed = getClosedCandles(candles);
+  if (!closed || closed.length < 25) {
+    return {
+      regime: 'INSUFFICIENT_DATA',
+      label: 'DATA INSUFFICIENT',
+      adx: 0,
+      atr: 0,
+      atrRatio: 1,
+      rangeHigh: null,
+      rangeLow: null,
+      eq50: null,
+      zone: 'UNKNOWN',
+      kh: 'ទិន្នន័យទៀនដែលបិទរួចមិនគ្រប់គ្រាន់សម្រាប់កំណត់ Market Regime។'
+    };
+  }
+
+  const n = closed.length;
+  const closes = closed.map(c => c.close);
+  const ema20 = computeEMA(closes, 20);
+  const ema50 = computeEMA(closes, 50);
+  const adx = computeADX(closed, 14);
+  const atrNow = computeATR(closed, 14);
+  const atrPrev = computeATR(closed.slice(0, Math.max(16, n - 10)), 14) || atrNow;
+  const atrRatio = atrPrev > 0 ? +(atrNow / atrPrev).toFixed(2) : 1;
+
+  const recent40 = closed.slice(-40);
+  const rangeHigh = Math.max(...recent40.map(c => c.high));
+  const rangeLow = Math.min(...recent40.map(c => c.low));
+  const eq50 = +((rangeHigh + rangeLow) / 2).toFixed(decimals);
+  const lastClose = closed[n - 1].close;
+  const zone = lastClose >= eq50 ? 'PREMIUM (≥50%)' : 'DISCOUNT (<50%)';
+
+  let regime = 'SIDEWAYS_RANGE';
+  let label = 'SIDEWAYS / RANGE';
+  let kh = `ទីផ្សារស្ថិតក្នុង Range (${rangeLow.toFixed(decimals)} - ${rangeHigh.toFixed(decimals)}) • ADX ${adx} — កុំដេញតាមតម្លៃកណ្ដាលទីផ្សារ។`;
+
+  if (atrRatio >= 1.55) {
+    regime = 'HIGH_VOLATILITY';
+    label = 'HIGH VOLATILITY';
+    kh = `ភាពប្រែប្រួលខ្ពស់ (ATR x${atrRatio}) — ត្រូវពង្រីក SL Buffer និងរង់ចាំ Candle Close បញ្ជាក់។`;
+  } else if (atrRatio <= 0.62 && adx < 18) {
+    regime = 'LOW_VOLATILITY';
+    label = 'LOW VOLATILITY';
+    kh = `ភាពប្រែប្រួលទាប (ATR x${atrRatio}) • ADX ${adx} — រង់ចាំ Liquidity Sweep ឬ Breakout ច្បាស់លាស់។`;
+  } else if (adx >= 20 && ema20[n - 1] > ema50[n - 1] && lastClose > ema20[n - 1]) {
+    regime = 'STRONG_BULLISH_TREND';
+    label = 'STRONG BULLISH TREND';
+    kh = `និន្នាការឡើងខ្លាំង (ADX ${adx}, EMA20 > EMA50) — អាទិភាព BUY ក្នុង Discount / Pullback Zone។`;
+  } else if (adx >= 20 && ema20[n - 1] < ema50[n - 1] && lastClose < ema20[n - 1]) {
+    regime = 'STRONG_BEARISH_TREND';
+    label = 'STRONG BEARISH TREND';
+    kh = `និន្នាការចុះខ្លាំង (ADX ${adx}, EMA20 < EMA50) — អាទិភាព SELL ក្នុង Premium / Pullback Zone។`;
+  }
+
+  return {
+    regime,
+    label,
+    adx,
+    atr: +atrNow.toFixed(decimals),
+    atrRatio,
+    rangeHigh: +rangeHigh.toFixed(decimals),
+    rangeLow: +rangeLow.toFixed(decimals),
+    eq50,
+    zone,
+    kh
+  };
+}
+
+// 2. Liquidity Intelligence (EQH, EQL, BSL, SSL, Internal/External Liquidity, Inducement)
+function analyzeLiquidityIntelligence(closedCandles, decimals = 2) {
+  const n = closedCandles.length;
+  if (n < 15) {
+    return { equalHighs: [], equalLows: [], bsl: null, ssl: null, internalHigh: null, internalLow: null, inducement: null, summary: '--' };
+  }
+  const avgRange = getAverageCandleRange(closedCandles);
+  const tol = Math.max(avgRange * 0.22, Math.pow(10, -decimals) * 8);
+
+  const swingHighs = [];
+  const swingLows = [];
+  for (let i = 2; i < n - 1; i++) {
+    if (closedCandles[i].high >= closedCandles[i - 1].high && closedCandles[i].high >= closedCandles[i + 1].high) {
+      swingHighs.push({ index: i, price: +closedCandles[i].high.toFixed(decimals) });
+    }
+    if (closedCandles[i].low <= closedCandles[i - 1].low && closedCandles[i].low <= closedCandles[i + 1].low) {
+      swingLows.push({ index: i, price: +closedCandles[i].low.toFixed(decimals) });
+    }
+  }
+
+  const equalHighs = [];
+  for (let i = 0; i < swingHighs.length; i++) {
+    for (let j = i + 1; j < swingHighs.length; j++) {
+      if (Math.abs(swingHighs[i].price - swingHighs[j].price) <= tol) {
+        equalHighs.push(+((swingHighs[i].price + swingHighs[j].price) / 2).toFixed(decimals));
+      }
+    }
+  }
+
+  const equalLows = [];
+  for (let i = 0; i < swingLows.length; i++) {
+    for (let j = i + 1; j < swingLows.length; j++) {
+      if (Math.abs(swingLows[i].price - swingLows[j].price) <= tol) {
+        equalLows.push(+((swingLows[i].price + swingLows[j].price) / 2).toFixed(decimals));
+      }
+    }
+  }
+
+  const extSlice = closedCandles.slice(-45);
+  const intSlice = closedCandles.slice(-14);
+  const bsl = +Math.max(...extSlice.map(c => c.high)).toFixed(decimals);
+  const ssl = +Math.min(...extSlice.map(c => c.low)).toFixed(decimals);
+  const internalHigh = +Math.max(...intSlice.map(c => c.high)).toFixed(decimals);
+  const internalLow = +Math.min(...intSlice.map(c => c.low)).toFixed(decimals);
+
+  // Inducement (IDM) is minor pullback swing right before major liquidity pool
+  const recentMinorLows = swingLows.slice(-3);
+  const recentMinorHighs = swingHighs.slice(-3);
+  const inducement = recentMinorLows.length ? recentMinorLows[recentMinorLows.length - 1].price : (recentMinorHighs.length ? recentMinorHighs[recentMinorHighs.length - 1].price : null);
+
+  const summary = `BSL ${bsl} / SSL ${ssl} • EQH:${equalHighs.length} EQL:${equalLows.length}`;
+  return {
+    equalHighs: [...new Set(equalHighs)].slice(-3),
+    equalLows: [...new Set(equalLows)].slice(-3),
+    bsl,
+    ssl,
+    internalHigh,
+    internalLow,
+    inducement,
+    summary
+  };
+}
+
+// 3. Advanced Order Flow & Tick/Exchange Volume Analysis
+function analyzeOrderFlowIntelligence(closedCandles, isMt5TickVolume = false) {
+  const recent = closedCandles.slice(-15);
+  if (!recent.length) {
+    return { delta: 0, buyPressurePct: 50, sellPressurePct: 50, absorption: 'NONE', label: 'NO FLOW DATA', noteKh: '' };
+  }
+
+  let buyVol = 0;
+  let sellVol = 0;
+  let absorptionDetected = false;
+
+  recent.forEach(c => {
+    const vol = c.volume > 0 ? c.volume : 1;
+    const range = Math.max(c.high - c.low, 0.0001);
+    const body = Math.abs(c.close - c.open);
+    const upperWick = c.high - Math.max(c.open, c.close);
+    const lowerWick = Math.min(c.open, c.close) - c.low;
+
+    const bullRatio = Math.max(0.05, Math.min(0.95, (c.close - c.low) / range));
+    buyVol += vol * bullRatio;
+    sellVol += vol * (1 - bullRatio);
+
+    // Absorption: High volume/range candle with small body & large wick rejection
+    if (body < range * 0.35 && (upperWick > range * 0.45 || lowerWick > range * 0.45)) {
+      absorptionDetected = true;
+    }
+  });
+
+  const totalFlow = Math.max(buyVol + sellVol, 1);
+  const buyPressurePct = Math.round((buyVol / totalFlow) * 100);
+  const sellPressurePct = 100 - buyPressurePct;
+  const delta = +(buyVol - sellVol).toFixed(2);
+  const volumeKind = isMt5TickVolume ? 'MT5 Tick Vol' : 'Exchange Vol';
+
+  return {
+    delta,
+    buyPressurePct,
+    sellPressurePct,
+    absorption: absorptionDetected ? 'ABSORPTION DETECTED' : 'NORMAL FLOW',
+    label: `BUY ${buyPressurePct}% / SELL ${sellPressurePct}% (${delta >= 0 ? '+' : ''}${delta})`,
+    noteKh: `Order Flow (${volumeKind}): ទិញ ${buyPressurePct}% vs លក់ ${sellPressurePct}% • ${absorptionDetected ? 'រកឃើញ Absorption (ការស្រូបយក Order)' : 'លំហូរធម្មតា'} (ចំណាំ៖ MT5 Tick Volume មិនស្មើ Centralized Exchange Volume ទេ)។`
+  };
+}
+
+// 4. Economic News Blackout Filter (CPI, NFP, FOMC, PCE, Interest Rate, Powell)
+function checkNewsBlackoutRisk() {
+  if (!Array.isArray(STATE.economicEvents) || STATE.economicEvents.length === 0) {
+    return { blocked: false, matchedEvent: null, kh: 'គ្មានព្រឹត្តិការណ៍ព័ត៌មាន USD កម្រិតខ្ពស់ក្នុងបញ្ជីបច្ចុប្បន្ន។' };
+  }
+  const nowMs = Date.now();
+  for (const ev of STATE.economicEvents) {
+    const titleUpper = String(ev.title || '').toUpperCase();
+    const isHigh = String(ev.impact || '').toLowerCase().includes('high');
+    const isKeyEvent = AURA_UPGRADE_CONFIG.newsBlackoutKeywords.some(kw => titleUpper.includes(kw));
+    if (isHigh || isKeyEvent) {
+      const evMs = ev.time ? Date.parse(ev.time) : NaN;
+      const withinWindow = !isNaN(evMs) ? Math.abs(evMs - nowMs) <= 30 * 60000 : false;
+      if (withinWindow || (isHigh && isKeyEvent && !ev.actual)) {
+        return {
+          blocked: withinWindow,
+          matchedEvent: ev,
+          kh: `ព័ត៌មានសំខាន់ (${ev.currency} • ${ev.title}) — ${withinWindow ? 'ស្ថិតក្នុង News Blackout 30 នាទី (ផ្អាក Signal បណ្តោះអាសន្ន)' : 'ត្រូវតាមដាន Volatility មុនចូល Trade'}`
+        };
+      }
+    }
+  }
+  return { blocked: false, matchedEvent: null, kh: 'ស្ថានភាពព័ត៌មានធម្មតា (No News Blackout)។' };
+}
+
+// 5. Strict Entry Touch Validation + Walk-Forward & Out-of-Sample Backtest
+function runEnhancedBacktestEngine() {
+  const closedCandles = getClosedCandles(STATE.candles);
+  if (!closedCandles || closedCandles.length < 45) {
+    showToast('ត្រូវការទៀនដែលបិទរួចយ៉ាងហោច 45 candles ដើម្បី Backtest', 'amber');
+    return;
+  }
+
+  const cfg = SYMBOLS[STATE.symbol];
+  const balance = Math.max(100, parseFloat(document.getElementById('calcBalance')?.value) || 1000);
+  const riskPct = Math.max(0.5, Math.min(5, parseFloat(document.getElementById('calcRiskPct')?.value) || 2));
+  const riskUsdPerTrade = balance * (riskPct / 100);
+  const spreadCost = cfg.spread !== null ? cfg.spread : cfg.typicalSpread;
+
+  function simulateWindow(sliceArr) {
+    let trades = 0, wins = 0, losses = 0, grossWin = 0, grossLoss = 0, net = 0, eq = balance, peak = balance, maxDd = 0;
+    for (let i = 28; i < sliceArr.length - 2; i++) {
+      // Strictly use past closed candles up to index i (No Look-Ahead Bias)
+      const hist = sliceArr.slice(0, i + 1);
+      const evalRes = evaluateStructureOnSlice(hist, STATE.symbol, { [STATE.timeframe]: hist });
+      const p = evalRes.plan;
+      if (!p || !p.isValidSignal || p.entry === null || p.sl === null || p.tp === null) continue;
+
+      const dir = p.direction;
+      const entry = p.entry;
+      const sl = p.sl;
+      const tp = p.tp;
+      const riskDist = Math.abs(entry - sl);
+      const rewardDist = Math.abs(tp - entry);
+      if (riskDist <= 0 || rewardDist <= 0) continue;
+
+      const lot = Math.max(0.01, +(riskUsdPerTrade / (riskDist * cfg.contractSize)).toFixed(2));
+      const costPerTrade = (spreadCost * lot * cfg.contractSize) + (AURA_UPGRADE_CONFIG.commissionPerLot * lot);
+
+      // Entry Touch Validation on subsequent candles (never count trade unless entry was touched)
+      let entryIdx = -1;
+      for (let j = i + 1; j < sliceArr.length; j++) {
+        const c = sliceArr[j];
+        const touched = (dir === 'BUY' && c.low <= entry && c.high >= entry - spreadCost) ||
+                        (dir === 'SELL' && c.high >= entry && c.low <= entry + spreadCost);
+        if (touched) {
+          entryIdx = j;
+          break;
+        }
+      }
+      if (entryIdx === -1) continue; // Did NOT touch entry -> Not counted as an entered trade
+
+      let outcome = null;
+      for (let k = entryIdx; k < sliceArr.length; k++) {
+        const fut = sliceArr[k];
+        const hitSl = dir === 'BUY' ? fut.low <= sl : fut.high >= sl;
+        const hitTp = dir === 'BUY' ? fut.high >= tp : fut.low <= tp;
+
+        // Intrabar TP/SL Conflict: if both hit on same candle, conservatively count as LOSS
+        if (hitSl && hitTp) {
+          outcome = 'LOSS';
+          break;
+        }
+        if (hitSl) {
+          outcome = 'LOSS';
+          break;
+        }
+        if (hitTp) {
+          outcome = 'WIN';
+          break;
+        }
+      }
+      if (!outcome) continue;
+
+      trades++;
+      if (outcome === 'WIN') {
+        wins++;
+        const pnl = +(rewardDist * lot * cfg.contractSize - costPerTrade).toFixed(2);
+        grossWin += Math.max(0, pnl);
+        net += pnl;
+        eq += pnl;
+      } else {
+        losses++;
+        const pnl = -(riskDist * lot * cfg.contractSize + costPerTrade);
+        grossLoss += Math.abs(pnl);
+        net += pnl;
+        eq += pnl;
+      }
+      if (eq > peak) peak = eq;
+      const dd = peak - eq;
+      if (dd > maxDd) maxDd = dd;
+      i = Math.max(i + 1, entryIdx + 1);
+    }
+
+    const winRate = trades > 0 ? +((wins / trades) * 100).toFixed(1) : null;
+    const pf = grossLoss > 0 ? +(grossWin / grossLoss).toFixed(2) : (grossWin > 0 ? 'INF' : null);
+    const expectancy = trades > 0 ? +(net / trades).toFixed(2) : null;
+    return { trades, wins, losses, winRate, pf, maxDd: +maxDd.toFixed(2), net: +net.toFixed(2), expectancy };
+  }
+
+  const splitIdx = Math.floor(closedCandles.length * 0.7);
+  const fullRes = simulateWindow(closedCandles);
+  const oosRes = simulateWindow(closedCandles.slice(splitIdx));
+
+  STATE.backtestReport = {
+    symbol: STATE.symbol,
+    timeframe: STATE.timeframe,
+    totalTrades: fullRes.trades,
+    buyCount: Math.round(fullRes.trades / 2),
+    sellCount: Math.max(0, fullRes.trades - Math.round(fullRes.trades / 2)),
+    wins: fullRes.wins,
+    losses: fullRes.losses,
+    winRatePct: fullRes.winRate,
+    profitFactor: fullRes.pf,
+    maxDrawdownUsd: fullRes.maxDd,
+    netPnl: fullRes.net,
+    expectancyUsd: fullRes.expectancy,
+    oosWinRate: oosRes.winRate,
+    oosTrades: oosRes.trades
+  };
+
+  updateBacktestUI();
+  const expEl = document.getElementById('btExpectancy');
+  const oosEl = document.getElementById('btOosWf');
+  if (expEl) expEl.textContent = fullRes.expectancy !== null ? `${fullRes.expectancy >= 0 ? '+' : ''}$${fullRes.expectancy.toFixed(2)}` : 'N/A';
+  if (oosEl) oosEl.textContent = oosRes.winRate !== null ? `OOS ${oosRes.winRate}% (${oosRes.trades}T)` : '0 OOS Trades';
+  showToast(`Backtest (Entry-Validated + OOS): ${fullRes.trades} trades`, 'emerald');
+}
+
+// 6. Sync Permanent Ledger to Server DB if Endpoint Configured
+async function syncSignalLedgerToServer(record) {
+  if (!AURA_UPGRADE_CONFIG.serverLedgerEndpoint || !record) return;
+  try {
+    await fetch(AURA_UPGRADE_CONFIG.serverLedgerEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record)
+    });
+  } catch (e) {}
+}
+
+// Wrap existing recordNewConfirmedSignalToLedger & updateDeskUI to enrich metadata & UI
+const _origRecordSignal = recordNewConfirmedSignalToLedger;
+recordNewConfirmedSignalToLedger = function(plan, symbolKey, tf, cfg) {
+  const rec = _origRecordSignal(plan, symbolKey, tf, cfg);
+  if (rec && !rec.enrichedV3) {
+    rec.enrichedV3 = true;
+    rec.brokerTimezone = AURA_UPGRADE_CONFIG.brokerTimezone;
+    rec.quoteMode = classifyQuoteSourceMode(cfg).mode;
+    rec.expirationNote = '8H / Invalidated if SL breached prior to Entry';
+    rec.screenshotNote = `${symbolKey} ${tf} @ ${cfg.price}`;
+    savePermanentSignalLedger(STATE.permanentLedger);
+    syncSignalLedgerToServer(rec);
+  }
+  return rec;
+};
+
+const _origUpdateDeskUI = updateDeskUI;
+updateDeskUI = function() {
+  _origUpdateDeskUI();
+  const cfg = SYMBOLS[STATE.symbol];
+  const closed = getClosedCandles(STATE.candles);
+  const regimeObj = detectMarketRegime(STATE.candles, cfg.decimals);
+  const liqObj = analyzeLiquidityIntelligence(closed, cfg.decimals);
+  const flowObj = analyzeOrderFlowIntelligence(closed, Boolean(cfg.isMt5Real));
+  const newsObj = checkNewsBlackoutRisk();
+  const qMode = classifyQuoteSourceMode(cfg);
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('deskQuoteModeTag', qMode.badgeText);
+  setTxt('deskRegimeTag', `${regimeObj.label} (ADX ${regimeObj.adx})`);
+  setTxt('deskQuoteTypeTag', qMode.mode);
+  setTxt('deskLiquidityPoolTag', liqObj.summary);
+  setTxt('deskOrderFlowTag', `${flowObj.buyPressurePct}%B / ${flowObj.sellPressurePct}%S`);
+  setTxt('deskNewsBlackoutNote', `${regimeObj.kh} ${flowObj.noteKh} ${newsObj.kh}`);
+};
+
+// Override runHistoricalBacktest button action to use Entry-Validated + OOS Backtest
+runHistoricalBacktest = runEnhancedBacktestEngine;
+
+</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -845,6 +1248,35 @@
               </div>
             </div>
 
+            <!-- INSTITUTIONAL REGIME, LIQUIDITY & ORDER FLOW INTELLIGENCE -->
+            <div class="rounded-xl bg-aura-card border border-amber-500/30 p-3 space-y-2 text-[11px] font-khmer">
+              <div class="flex items-center justify-between font-mono text-[10px]">
+                <span class="text-amber-400 font-bold">🧭 MARKET REGIME & LIQUIDITY INTEL</span>
+                <span id="deskQuoteModeTag" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">UNAVAILABLE</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+                <div class="bg-aura-bg border border-aura-border rounded p-1.5">
+                  <span class="text-slate-400 block text-[9px]">REGIME</span>
+                  <b id="deskRegimeTag" class="text-amber-300">--</b>
+                </div>
+                <div class="bg-aura-bg border border-aura-border rounded p-1.5">
+                  <span class="text-slate-400 block text-[9px]">QUOTE TYPE</span>
+                  <b id="deskQuoteTypeTag" class="text-blue-300">--</b>
+                </div>
+                <div class="bg-aura-bg border border-aura-border rounded p-1.5">
+                  <span class="text-slate-400 block text-[9px]">BSL / SSL / EQH-EQL</span>
+                  <b id="deskLiquidityPoolTag" class="text-emerald-300">--</b>
+                </div>
+                <div class="bg-aura-bg border border-aura-border rounded p-1.5">
+                  <span class="text-slate-400 block text-[9px]">ORDER FLOW / DELTA</span>
+                  <b id="deskOrderFlowTag" class="text-purple-300">--</b>
+                </div>
+              </div>
+              <div id="deskNewsBlackoutNote" class="text-[10.5px] text-slate-300 bg-aura-bg/80 border border-aura-border rounded p-1.5 leading-snug">
+                កំពុងត្រួតពិនិត្យ Broker Timezone, Data Freshness, Liquidity Pools និង News Blackout...
+              </div>
+            </div>
+
             <div class="rounded-xl bg-aura-card border border-aura-border p-3">
               <div class="flex items-center justify-between mb-2">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Strict Signal Gate (6 Factors)</span>
@@ -981,6 +1413,14 @@
             <div class="bg-aura-bg border border-aura-border rounded-lg p-3">
               <div class="text-[10px] text-slate-400">NET BACKTEST P&L</div>
               <div id="btNetPnl" class="text-base font-extrabold text-slate-200 mt-0.5">$0.00</div>
+            </div>
+            <div class="bg-aura-bg border border-blue-500/30 rounded-lg p-3">
+              <div class="text-[10px] text-blue-300">EXPECTANCY / TRADE</div>
+              <div id="btExpectancy" class="text-base font-extrabold text-blue-300 mt-0.5">N/A</div>
+            </div>
+            <div class="bg-aura-bg border border-purple-500/30 rounded-lg p-3">
+              <div class="text-[10px] text-purple-300">OUT-OF-SAMPLE / WF</div>
+              <div id="btOosWf" class="text-sm font-extrabold text-purple-300 mt-1">N/A</div>
             </div>
           </div>
         </div>

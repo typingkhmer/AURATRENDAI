@@ -5,7 +5,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AURA TREND AI — Institutional Gold & Price Action Engine v3</title>
-  <script src="https://cdn.tailwindcss.com">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
 // =========================================================================
 // AURA INSTITUTIONAL UPGRADE ENGINE (PRIORITIES 1 - 10)
 // =========================================================================
@@ -407,8 +408,7 @@ updateDeskUI = function() {
 
 // Override runHistoricalBacktest button action to use Entry-Validated + OOS Backtest
 runHistoricalBacktest = runEnhancedBacktestEngine;
-
-</script>
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -622,7 +622,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="bg-aura-bg/90 border border-amber-500/25 rounded-2xl p-3">
-              <div class="text-[10px] font-mono text-slate-400 uppercase">PAXGUSDT (GOLD PROXY)</div>
+              <div class="text-[10px] font-mono text-slate-400 uppercase">XAUUSD (GTC MT5 / SPOT)</div>
               <div id="loginGoldPrice" class="text-base font-extrabold font-mono text-amber-400 mt-0.5">--</div>
               <div id="loginGoldStatus" class="text-[10px] text-slate-400 mt-0.5 font-khmer">កំពុងទាញតម្លៃពិត...</div>
             </div>
@@ -910,7 +910,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
           <div class="bg-aura-panel border-b border-aura-border px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex items-center gap-2 flex-wrap">
               <select id="chartSymbolSelect" onchange="changeSymbol(this.value)" class="bg-aura-card border border-aura-border rounded-md px-2 py-1 font-bold text-white focus:outline-none focus:border-amber-500">
-                <option value="XAUUSD">XAUUSD • Gold Proxy (Binance PAXG Live)</option>
+                <option value="XAUUSD">XAUUSD • GTC MT5 / Spot Gold</option>
                 <option value="BTCUSD">BTCUSD • Bitcoin (Binance Live)</option>
                 <option value="EURUSD">EURUSD • Euro / USD (Forex API)</option>
                 <option value="GBPUSD">GBPUSD • Pound / USD (Forex API)</option>
@@ -1229,7 +1229,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
 
               <div class="bg-aura-bg/90 border border-blue-500/25 rounded-lg p-2.5 space-y-1.5">
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-bold text-blue-400 uppercase tracking-wider">Historical Backtest (Real Candles)</span>
+                  <span class="text-[10px] font-bold text-blue-400 uppercase tracking-wider">OHLC Backtest Estimate (Real Candles)</span>
                   <button onclick="runHistoricalBacktest()" class="px-2 py-0.5 rounded bg-blue-500/20 hover:bg-blue-500/30 border border-blue-500/40 text-[10px] font-mono text-blue-300 font-bold">
                     ▶ Run Backtest
                   </button>
@@ -1269,7 +1269,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
                   <b id="deskLiquidityPoolTag" class="text-emerald-300">--</b>
                 </div>
                 <div class="bg-aura-bg border border-aura-border rounded p-1.5">
-                  <span class="text-slate-400 block text-[9px]">ORDER FLOW / DELTA</span>
+                  <span class="text-slate-400 block text-[9px]">ESTIMATED CANDLE PRESSURE</span>
                   <b id="deskOrderFlowTag" class="text-purple-300">--</b>
                 </div>
               </div>
@@ -1383,7 +1383,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         <div class="bg-aura-card border border-aura-border rounded-xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-aura-border pb-2.5">
             <div>
-              <h3 class="text-xs font-bold uppercase tracking-wider text-white">Real Historical Backtest Metrics (TP/SL Verified on Candles)</h3>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-white">OHLC Backtest Estimate (TP/SL Verified on Candles)</h3>
               <p class="text-[11px] text-slate-400 font-khmer">ផ្ទៀងផ្ទាត់ការប៉ះ TP ឬ SL ពិតប្រាកដលើទៀនប្រវត្តិសាស្ត្រ (រាប់បញ្ចូល Spread & Cost)</p>
             </div>
             <button onclick="runHistoricalBacktest()" class="px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 text-black font-extrabold text-xs">
@@ -1883,6 +1883,43 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
       } catch (e) {}
     }
 
+    async function hydrateLedgerFromServerEndpoint() {
+      const ep = (typeof AURA_UPGRADE_CONFIG !== 'undefined' && AURA_UPGRADE_CONFIG.serverLedgerEndpoint) ? AURA_UPGRADE_CONFIG.serverLedgerEndpoint : '';
+      if (!ep) return;
+      try {
+        const res = await fetch(ep, { cache: 'no-store' });
+        if (!res.ok) return;
+        const payload = await res.json();
+        const remoteList = Array.isArray(payload) ? payload : (Array.isArray(payload.signals) ? payload.signals : []);
+        if (remoteList.length === 0) return;
+
+        const mapById = new Map();
+        (STATE.permanentLedger || []).forEach(item => {
+          if (item && item.auraId) mapById.set(item.auraId, item);
+        });
+        remoteList.forEach(item => {
+          if (!item || !item.auraId) return;
+          const existing = mapById.get(item.auraId);
+          if (!existing) {
+            mapById.set(item.auraId, item);
+          } else {
+            // Preserve finalized WIN/LOSS/EXPIRED states and never delete
+            const finalized = ['WIN', 'LOSS', 'EXPIRED', 'BREAKEVEN'];
+            if (finalized.includes(existing.outcome)) {
+              mapById.set(item.auraId, existing);
+            } else if (finalized.includes(item.outcome)) {
+              mapById.set(item.auraId, item);
+            }
+          }
+        });
+
+        const merged = Array.from(mapById.values()).sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0));
+        STATE.permanentLedger = merged;
+        savePermanentSignalLedger(merged);
+        renderQualifiedSignalsGrids();
+      } catch (e) {}
+    }
+
     function generateNextAuraSignalId(ledger) {
       let maxNum = 0;
       for (const item of ledger) {
@@ -2297,7 +2334,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
     // 2. DATA SOURCE CONFIGURATION (MT5 PYTHON BRIDGE PRIMARY -> TWELVEDATA -> PROXY)
     // =========================================================================
     const API_CONFIG = {
-      mt5BridgeUrl: 'http://127.0.0.1:8765', // Local MT5 Python Bridge server
+      mt5BridgeUrl: 'http://127.0.0.1:8765', // GTC MT5 Python Bridge server
       twelveDataApiKey: '',
       fmpApiKey: '',
       fcsApiKey: '',
@@ -2308,7 +2345,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
 
     const SYMBOLS = {
       XAUUSD: {
-        name: 'Spot XAU/USD (MT5 Bridge / TwelveData / PAXG Fallback)',
+        name: 'GTC MT5 • Spot XAU/USD (Live Broker / Spot Feed)',
         binanceSymbol: 'PAXGUSDT',
         twelveSymbol: 'XAU/USD',
         decimals: 2,
@@ -2455,6 +2492,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
       dragStartOffset: 0,
       patternHitboxes: [],
       trades: [],
+      manualJournalHistory: [],
       backtestReport: null
     };
 
@@ -4045,10 +4083,17 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
       if (hasGoodRR) score100 += 5;
 
       // Hard Filters: Even if score is 85+, any failed hard filter forces WAIT
-      const dataOk = STATE.dataQuality.ok;
+      const nowCheck = Date.now();
+      const m5Fresh = Array.isArray(mtfPack?.['5m']) && mtfPack['5m'].length >= 25 &&
+        (!STATE.mtfTimestamps?.[`${symbolKey}_5m`] || (nowCheck - STATE.mtfTimestamps[`${symbolKey}_5m`]) <= 90000);
+      const m15Fresh = Array.isArray(mtfPack?.['15m']) && mtfPack['15m'].length >= 25 &&
+        (!STATE.mtfTimestamps?.[`${symbolKey}_15m`] || (nowCheck - STATE.mtfTimestamps[`${symbolKey}_15m`]) <= 180000);
+      const h1Dir = mtfFinal?.breakdown?.['1H']?.dir || null;
+      const h1Aligned = Boolean(candidateDir && h1Dir && h1Dir === candidateDir);
+      const dataOk = STATE.dataQuality.ok && m5Fresh && m15Fresh;
       const newsSafe = STATE.sessionContext.newsRisk !== 'HIGH NEWS WINDOW';
       const spreadSafe = symbolKey !== 'XAUUSD' || (cfg.spread !== null && cfg.spread <= API_CONFIG.maxAllowedSpreadGold);
-      const hardFiltersOk = dataOk && newsSafe && spreadSafe && hasM15Struct && hasGoodRR && score100 >= 72 && m5Brain.confirmed;
+      const hardFiltersOk = dataOk && newsSafe && spreadSafe && hasM15Struct && h1Aligned && hasGoodRR && score100 >= 75 && m5Brain.confirmed;
 
       const curPx = cfg.price != null ? cfg.price : lastClosed.close;
       const stageInfo = classifySignalExecutionStage(
@@ -4293,36 +4338,20 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
           const signedPct = hitType === 'WIN' ? +pctMove.toFixed(2) : -pctMove.toFixed(2);
           const pnlVal = +(hitType === 'WIN' ? move * lotNum * cfg.contractSize : -(move * lotNum * cfg.contractSize)).toFixed(2);
 
-          // Record manual trade completion into Permanent Ledger as well
-          const auraId = generateNextAuraSignalId(STATE.permanentLedger);
-          STATE.permanentLedger.unshift({
-            auraId,
+          // Keep Manual Journal separate from AI Signal Ledger statistics
+          STATE.manualJournalHistory.unshift({
+            id: t.id,
             symbol: t.symbol,
             timeframe: t.tf,
             dir: t.dir,
-            setupName: `Journal Trade • ${t.pattern}`,
             entry: entryNum,
             sl: slNum,
             tp: tpNum,
-            tpPct: parseFloat(t.tpPct) || pctMove,
-            slPct: parseFloat(t.slPct) || pctMove,
-            rr: '1:1.5',
-            score100: 85,
-            m15Bias: t.dir === 'BUY' ? 'BULLISH BIAS' : 'BEARISH BIAS',
-            m5Confirmation: 'EXECUTED',
-            dataSource: cfg.sourceLabel,
-            createdAt: new Date().toLocaleString(),
-            createdTs: Date.now() - 60000,
-            entryTriggered: true,
-            entryTriggeredAt: new Date().toLocaleString(),
             outcome: hitType,
-            statusLabel: hitType === 'WIN' ? 'TP1 HIT' : 'SL HIT',
             realizedPct: signedPct,
             realizedPnl: pnlVal,
-            closedAt: new Date().toLocaleString(),
-            notesKh: `Trade ${t.symbol} ${t.dir} បានប៉ះ ${hitType === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%)។`
+            closedAt: new Date().toLocaleString()
           });
-          savePermanentSignalLedger(STATE.permanentLedger);
 
           showToast(
             `${t.symbol} ${t.dir} ដល់ ${hitType === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%) — រក្សាទុកក្នុង Permanent Ledger!`,
@@ -5803,35 +5832,19 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
 
       STATE.trades.splice(idx, 1);
 
-      const auraId = generateNextAuraSignalId(STATE.permanentLedger);
-      STATE.permanentLedger.unshift({
-        auraId,
+      STATE.manualJournalHistory.unshift({
+        id: tr.id,
         symbol: tr.symbol,
         timeframe: tr.tf,
         dir: tr.dir,
-        setupName: `Journal Trade • ${tr.pattern}`,
         entry: entryNum,
         sl: slNum,
         tp: tpNum,
-        tpPct: parseFloat(tr.tpPct) || pctMove,
-        slPct: parseFloat(tr.slPct) || pctMove,
-        rr: '1:1.5',
-        score100: 85,
-        m15Bias: tr.dir === 'BUY' ? 'BULLISH BIAS' : 'BEARISH BIAS',
-        m5Confirmation: 'EXECUTED',
-        dataSource: cfg.sourceLabel,
-        createdAt: new Date().toLocaleString(),
-        createdTs: Date.now() - 60000,
-        entryTriggered: true,
-        entryTriggeredAt: new Date().toLocaleString(),
         outcome,
-        statusLabel: outcome === 'WIN' ? 'TP1 HIT' : 'SL HIT',
         realizedPct: signedPct,
         realizedPnl: pnlVal,
-        closedAt: new Date().toLocaleString(),
-        notesKh: `Trade ${tr.symbol} ${tr.dir} បានប៉ះ ${outcome === 'WIN' ? 'TP1' : 'SL'} (${signedPct >= 0 ? '+' : ''}${signedPct.toFixed(2)}%) ហើយរក្សាទុកជាអចិន្ត្រៃយ៍។`
+        closedAt: new Date().toLocaleString()
       });
-      savePermanentSignalLedger(STATE.permanentLedger);
 
       renderTradesTable();
       renderQualifiedSignalsGrids();
@@ -5857,7 +5870,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       if (!tbody) return;
 
       const m = computePermanentLedgerMetrics();
-      const netPnl = STATE.permanentLedger.reduce((acc, t) => acc + (parseFloat(t.realizedPnl) || 0), 0);
+      const netPnl = (STATE.manualJournalHistory || []).reduce((acc, t) => acc + (parseFloat(t.realizedPnl) || 0), 0);
 
       document.getElementById('statTotalTrades').textContent = STATE.trades.length;
       document.getElementById('statWinRate').textContent = m.winRate !== null ? `${m.winRate.toFixed(1)}%` : 'N/A';

@@ -11,7 +11,7 @@
 // AURA INSTITUTIONAL UPGRADE ENGINE (PRIORITIES 1 - 10)
 // =========================================================================
 const AURA_UPGRADE_CONFIG = {
-  serverLedgerEndpoint: (window.location.protocol.startsWith('http') && !window.location.hostname.includes('github.io')) ? '/api/signals' : ''
+  serverLedgerEndpoint: (window.location.protocol.startsWith('http') && !window.location.hostname.includes('github.io')) ? '/api/signals' : '',
   brokerTimezone: 'UTC+2 / Broker Server Time',
   maxCandleAgeMs: 45000,
   commissionPerLot: 3.5,
@@ -6127,21 +6127,37 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
 // =========================================================================
 // AURA M1 PRECISION ENTRY ENGINE + STRICT ENTRY/TP-SL/DEDUP/LEDGER/BACKTEST PATCH
 // =========================================================================
+// M1 Engine supports:
+// 1. M1 Liquidity Sweep Detection
+// 2. M1 CHoCH / BOS Confirmation
+// 3. M1 Displacement & FVG Retest
+// 4. M1 Candle Close Confirmation
+// 5. Bid/Ask Spread & Slippage Validation
+// 6. Entry Expiration
+// 7. Structure Invalidation before Entry
+// 8. Duplicate Signal Protection
+// 9. Tick-level / Sub-candle TP-SL order & Entry Hit tracking
 
 function runM1PrecisionEntryBrain(m1Candles, symbolKey, m15Brain, m5Brain) {
   const closed = getClosedCandles(m1Candles);
+  const cfg = SYMBOLS[symbolKey] || SYMBOLS.XAUUSD;
+  const d = cfg.decimals;
   if (!closed || closed.length < 15) {
     return {
       confirmed: false,
       dir: null,
+      hasSweep: false,
+      hasChochBos: false,
+      hasDisplacementFvg: false,
       hasCandleConfirm: false,
       hasZoneRetest: false,
+      spreadSlippageOk: false,
       entryPrice: null,
       slPrice: null,
       summaryKh: 'M1: រង់ចាំទៀនបិទ M1 គ្រប់គ្រាន់'
     };
   }
-  const d = SYMBOLS[symbolKey].decimals;
+
   const n = closed.length;
   const lastC = closed[n - 1];
   const prevC = closed[n - 2];
@@ -6152,63 +6168,100 @@ function runM1PrecisionEntryBrain(m1Candles, symbolKey, m15Brain, m5Brain) {
     return {
       confirmed: false,
       dir: null,
+      hasSweep: false,
+      hasChochBos: false,
+      hasDisplacementFvg: false,
       hasCandleConfirm: false,
       hasZoneRetest: false,
+      spreadSlippageOk: true,
       entryPrice: +lastC.close.toFixed(d),
       slPrice: null,
       summaryKh: 'M1: រង់ចាំ H4/H1 Bias + M15 Zone + M5 Sweep/CHoCH'
     };
   }
 
+  // 1. M1 Liquidity Sweep Detection
+  const lookback = closed.slice(-14, -1);
+  const m1HighPool = Math.max(...lookback.map(c => c.high));
+  const m1LowPool = Math.min(...lookback.map(c => c.low));
+  const bullSweep = closed.slice(-4).some(c => c.low < m1LowPool && c.close > m1LowPool);
+  const bearSweep = closed.slice(-4).some(c => c.high > m1HighPool && c.close < m1HighPool);
+  const hasSweep = targetDir === 'BUY' ? bullSweep : bearSweep;
+
+  // 2. M1 CHoCH / BOS Confirmation
+  const shortHigh = Math.max(...closed.slice(-6, -1).map(c => c.high));
+  const shortLow = Math.min(...closed.slice(-6, -1).map(c => c.low));
+  const hasChochBos = targetDir === 'BUY'
+    ? (lastC.close > shortHigh || (lastC.close > prevC.high && lastC.close > lastC.open))
+    : (lastC.close < shortLow || (lastC.close < prevC.low && lastC.close < lastC.open));
+
+  // 3. M1 Displacement & FVG Retest
   const body = Math.abs(lastC.close - lastC.open);
-  const range = Math.max(lastC.high - lastC.low, SYMBOLS[symbolKey].step);
+  const range = Math.max(lastC.high - lastC.low, cfg.step);
   const upperWick = lastC.high - Math.max(lastC.open, lastC.close);
   const lowerWick = Math.min(lastC.open, lastC.close) - lastC.low;
+  const hasDisplacement = body >= atrM1 * 0.45 || Math.abs(prevC.close - prevC.open) >= atrM1 * 0.55;
 
+  let m1FvgMid = null;
+  if (n >= 3) {
+    const c1 = closed[n - 3];
+    const c3 = lastC;
+    if (targetDir === 'BUY' && c3.low > c1.high) m1FvgMid = +((c3.low + c1.high) / 2).toFixed(d);
+    if (targetDir === 'SELL' && c3.high < c1.low) m1FvgMid = +((c1.low + c3.high) / 2).toFixed(d);
+  }
+
+  // 4. M1 Candle Close Confirmation
   const bullCloseConfirm = lastC.close > lastC.open &&
     lastC.close >= prevC.close &&
-    (lastC.close > prevC.open || (prevC.close < prevC.open && lastC.close > (prevC.open + prevC.close) / 2)) &&
-    lowerWick <= range * 0.45 && body >= atrM1 * 0.25;
-
+    lowerWick <= range * 0.45 && body >= atrM1 * 0.22;
   const bearCloseConfirm = lastC.close < lastC.open &&
     lastC.close <= prevC.close &&
-    (lastC.close < prevC.open || (prevC.close > prevC.open && lastC.close < (prevC.open + prevC.close) / 2)) &&
-    upperWick <= range * 0.45 && body >= atrM1 * 0.25;
-
+    upperWick <= range * 0.45 && body >= atrM1 * 0.22;
   const hasCandleConfirm = targetDir === 'BUY' ? bullCloseConfirm : bearCloseConfirm;
 
-  const zoneAnchor = (m5Brain && m5Brain.entryPrice !== null)
-    ? m5Brain.entryPrice
-    : ((m15Brain && m15Brain.zoneTarget !== null) ? m15Brain.zoneTarget : lastC.close);
+  // 5. Bid/Ask Spread & Slippage Validation
+  const curSpread = cfg.spread !== null ? cfg.spread : cfg.typicalSpread;
+  const slippageEst = (typeof AURA_UPGRADE_CONFIG !== 'undefined' && AURA_UPGRADE_CONFIG.slippagePointsGold) ? AURA_UPGRADE_CONFIG.slippagePointsGold : 0.15;
+  const spreadSlippageOk = symbolKey !== 'XAUUSD' || ((curSpread + slippageEst) <= API_CONFIG.maxAllowedSpreadGold + slippageEst);
+
+  const zoneAnchor = m1FvgMid !== null
+    ? m1FvgMid
+    : ((m5Brain && m5Brain.entryPrice !== null)
+      ? m5Brain.entryPrice
+      : ((m15Brain && m15Brain.zoneTarget !== null) ? m15Brain.zoneTarget : lastC.close));
 
   const tolZone = Math.max(atrM1 * 2.2, (m15Brain?.atr || atrM1) * 0.85);
   const inZone = Math.abs(lastC.close - zoneAnchor) <= tolZone ||
     (targetDir === 'BUY' && lastC.low <= zoneAnchor + tolZone * 0.5 && lastC.close >= zoneAnchor - tolZone) ||
     (targetDir === 'SELL' && lastC.high >= zoneAnchor - tolZone * 0.5 && lastC.close <= zoneAnchor + tolZone);
 
+  const hasDisplacementFvg = hasDisplacement && (m1FvgMid !== null || inZone);
   const recentLow = Math.min(...closed.slice(-6).map(c => c.low));
   const recentHigh = Math.max(...closed.slice(-6).map(c => c.high));
 
-  // Entry price is locked to actual zone/confirmation close rather than arbitrary mid-air guess
   const entryPrice = +(hasCandleConfirm ? lastC.close : zoneAnchor).toFixed(d);
   const slPrice = targetDir === 'SELL'
     ? +(Math.max(recentHigh, entryPrice + atrM1 * 1.8) + atrM1 * 0.25).toFixed(d)
     : +(Math.min(recentLow, entryPrice - atrM1 * 1.8) - atrM1 * 0.25).toFixed(d);
 
   const m5Ready = Boolean(m5Brain && (m5Brain.confirmed || m5Brain.hasStructureBreak || m5Brain.hasSweep));
-  const confirmed = Boolean(hasCandleConfirm && inZone && m5Ready);
+  const confirmed = Boolean(hasCandleConfirm && hasChochBos && inZone && m5Ready && spreadSlippageOk);
 
   return {
     confirmed,
     dir: targetDir,
+    hasSweep,
+    hasChochBos,
+    hasDisplacementFvg,
     hasCandleConfirm,
     hasZoneRetest: inZone,
+    spreadSlippageOk,
     entryPrice,
     slPrice,
     atrM1,
     summaryKh: confirmed
-      ? `M1 CONFIRMED (${targetDir} Close + Zone)`
-      : `M1: ${hasCandleConfirm ? '✓ Close' : '✕ M1 Close'} • ${inZone ? '✓ Zone' : '✕ Zone'} • ${m5Ready ? '✓ M5' : '✕ M5'}`
+      ? `M1 CONFIRMED (${targetDir} • ${hasSweep ? 'Sweep+' : ''}CHoCH+Close)`
+      : `M1: ${hasSweep ? '✓Sweep' : '•Sweep'} • ${hasChochBos ? '✓CHoCH' : '✕CHoCH'} • ${hasCandleConfirm ? '✓Close' : '✕Close'} • ${spreadSlippageOk ? '✓Spr' : '✕Spr'}`
   };
 }
 

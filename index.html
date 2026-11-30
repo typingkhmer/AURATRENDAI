@@ -11,7 +11,7 @@
 // AURA INSTITUTIONAL UPGRADE ENGINE (PRIORITIES 1 - 10)
 // =========================================================================
 const AURA_UPGRADE_CONFIG = {
-  serverLedgerEndpoint: '', // Optional remote DB endpoint e.g. https://your-api.onrender.com/api/signals
+  serverLedgerEndpoint: (window.location.protocol.startsWith('http') && !window.location.hostname.includes('github.io')) ? '/api/signals' : ''
   brokerTimezone: 'UTC+2 / Broker Server Time',
   maxCandleAgeMs: 45000,
   commissionPerLot: 3.5,
@@ -6559,6 +6559,232 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
       navigator.serviceWorker.register(swUrl).catch(() => {});
     }
   } catch (e) {}
+})();
+</script>
+
+
+<script>
+// =========================================================================
+// AURA PRE-ANALYSIS FORECAST + LIVE AI SIGNAL PERSISTENCE & TP/SL ENGINE
+// =========================================================================
+(function initAuraPreAnalysisAndLiveSignalPersistence() {
+  const LIVE_AI_SIGNALS_KEY = 'AURA_LIVE_AI_SIGNALS_V1';
+
+  function loadStoredLiveAiSignals() {
+    try {
+      const raw = localStorage.getItem(LIVE_AI_SIGNALS_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveStoredLiveAiSignals(list) {
+    try {
+      localStorage.setItem(LIVE_AI_SIGNALS_KEY, JSON.stringify(list.slice(0, 200)));
+    } catch (e) {}
+  }
+
+  function computePreMarketForecast(candles, symbolKey, tf) {
+    const cfg = SYMBOLS[symbolKey] || SYMBOLS.XAUUSD;
+    const d = cfg.decimals;
+    const closed = typeof getClosedCandles === 'function' ? getClosedCandles(candles) : [];
+    if (!closed || closed.length < 25) {
+      return {
+        bias: 'NEUTRAL / WAITING',
+        projectedDirection: 'WAIT',
+        projectedMoveKh: 'កំពុងប្រមូលទៀនបិទបន្ថែម ដើម្បីវិភាគទិសដៅទីផ្សារជាមុន។',
+        keyMagnet: null,
+        liquidityTarget: null,
+        probabilityPct: 50
+      };
+    }
+
+    const closes = closed.map(c => c.close);
+    const ema20 = typeof computeEMA === 'function' ? computeEMA(closes, 20) : closes;
+    const ema50 = typeof computeEMA === 'function' ? computeEMA(closes, 50) : closes;
+    const atr = typeof computeATR === 'function' ? computeATR(closed, 14) : (typeof getAverageCandleRange === 'function' ? getAverageCandleRange(closed) : cfg.step * 20);
+    const liq = typeof analyzeLiquidityIntelligence === 'function' ? analyzeLiquidityIntelligence(closed, d) : null;
+    const regime = typeof detectMarketRegime === 'function' ? detectMarketRegime(candles, d) : null;
+
+    const lastEma20 = ema20[ema20.length - 1];
+    const lastEma50 = ema50[ema50.length - 1];
+    const lastClose = closed[closed.length - 1].close;
+
+    let projectedDirection = 'WAIT';
+    let bias = 'RANGE / CONSOLIDATION';
+    let liquidityTarget = null;
+    let probabilityPct = 55;
+
+    if (lastClose >= lastEma20 && lastEma20 >= lastEma50) {
+      projectedDirection = 'BUY';
+      bias = 'BULLISH CONTINUATION / PULLBACK BUY';
+      liquidityTarget = liq?.bsl || +(lastClose + atr * 2.2).toFixed(d);
+      probabilityPct = Math.min(88, 62 + (regime?.adx ? Math.min(18, Math.round(regime.adx * 0.4)) : 8));
+    } else if (lastClose <= lastEma20 && lastEma20 <= lastEma50) {
+      projectedDirection = 'SELL';
+      bias = 'BEARISH CONTINUATION / PULLBACK SELL';
+      liquidityTarget = liq?.ssl || +(lastClose - atr * 2.2).toFixed(d);
+      probabilityPct = Math.min(88, 62 + (regime?.adx ? Math.min(18, Math.round(regime.adx * 0.4)) : 8));
+    } else {
+      projectedDirection = lastClose >= lastEma20 ? 'BUY_WATCH' : 'SELL_WATCH';
+      bias = 'TRANSITIONAL / LIQUIDITY SWEEP WATCH';
+      liquidityTarget = lastClose >= lastEma20 ? (liq?.bsl || null) : (liq?.ssl || null);
+      probabilityPct = 56;
+    }
+
+    const magnetText = liquidityTarget !== null ? ` • គោលដៅ Liquidity/TP: ${Number(liquidityTarget).toFixed(d)}` : '';
+    const projectedMoveKh = `វិភាគទុកមុន (${symbolKey} ${tf}): ${bias} (${probabilityPct}%) — តម្លៃបច្ចុប្បន្ន ${lastClose.toFixed(d)} vs EMA20 ${lastEma20.toFixed(d)}${magnetText}។`;
+
+    return {
+      bias,
+      projectedDirection,
+      projectedMoveKh,
+      keyMagnet: liquidityTarget,
+      probabilityPct
+    };
+  }
+
+  function ensureLiveAiSignalPanel() {
+    let panel = document.getElementById('liveAiSignalPermanentCard');
+    if (panel) return panel;
+
+    const fullGrid = document.getElementById('fullSignalsGrid');
+    if (!fullGrid || !fullGrid.parentElement) return null;
+
+    panel = document.createElement('div');
+    panel.id = 'liveAiSignalPermanentCard';
+    panel.className = 'mb-4 bg-aura-card border border-amber-500/35 rounded-2xl p-4 space-y-3';
+    panel.innerHTML = `
+      <div class="flex items-center justify-between gap-2 flex-wrap border-b border-aura-border pb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h3 class="text-xs sm:text-sm font-extrabold text-white tracking-wide">LIVE AI SIGNAL • រក្សាទុកជារៀងរហូត (រហូតដល់ HIT SL / TP)</h3>
+        </div>
+        <span id="liveAiForecastBadge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35">PRE-ANALYSIS READY</span>
+      </div>
+      <div id="liveAiPreForecastText" class="text-xs text-slate-300 font-khmer bg-aura-bg border border-aura-border rounded-xl p-3">
+        កំពុងវិភាគទិសដៅទីផ្សារជាមុន...
+      </div>
+      <div id="liveAiPersistentList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+    `;
+
+    fullGrid.parentElement.insertBefore(panel, fullGrid);
+    return panel;
+  }
+
+  function renderLiveAiPersistentList() {
+    ensureLiveAiSignalPanel();
+    const listEl = document.getElementById('liveAiPersistentList');
+    const forecastEl = document.getElementById('liveAiPreForecastText');
+    const badgeEl = document.getElementById('liveAiForecastBadge');
+
+    if (forecastEl && STATE.preMarketForecast) {
+      forecastEl.textContent = STATE.preMarketForecast.projectedMoveKh;
+    }
+    if (badgeEl && STATE.preMarketForecast) {
+      badgeEl.textContent = `${STATE.preMarketForecast.bias} • ${STATE.preMarketForecast.probabilityPct}%`;
+    }
+    if (!listEl) return;
+
+    const stored = loadStoredLiveAiSignals();
+    // Merge any ledger items that aren't in stored yet so nothing is ever lost
+    const map = new Map();
+    stored.forEach(s => { if (s && s.auraId) map.set(s.auraId, s); });
+    (STATE.permanentLedger || []).forEach(s => { if (s && s.auraId) map.set(s.auraId, s); });
+
+    const combined = Array.from(map.values()).sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0));
+    saveStoredLiveAiSignals(combined);
+
+    if (combined.length === 0) {
+      listEl.innerHTML = `
+        <div class="col-span-full text-center py-4 text-xs text-slate-400 font-khmer bg-aura-bg rounded-xl border border-aura-border">
+          មិនទាន់មាន Live AI Signal ធ្លាក់ចូលទេ — ពេលមាន Signal ពិត វានឹងបង្ហាញ និងរក្សាទុកជារៀងរហូតនៅទីនេះ (ទោះបើកម្ដងទៀត ឬ Hit SL/TP ក៏ដោយ)។
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = combined.slice(0, 12).map(sig => {
+      const cfg = SYMBOLS[sig.symbol] || SYMBOLS.XAUUSD;
+      const d = cfg.decimals;
+      const isBuy = sig.dir === 'BUY';
+      const statusText = sig.outcome === 'WIN'
+        ? `✅ HIT TP (${sig.realizedPct >= 0 ? '+' : ''}${Number(sig.realizedPct || 0).toFixed(2)}%)`
+        : sig.outcome === 'LOSS'
+        ? `🛑 HIT SL (${Number(sig.realizedPct || 0).toFixed(2)}%)`
+        : sig.outcome === 'ACTIVE'
+        ? '⚡ ACTIVE • RUNNING TO TP/SL'
+        : '⏳ PENDING ENTRY';
+
+      const statusClass = sig.outcome === 'WIN'
+        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+        : sig.outcome === 'LOSS'
+        ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+        : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+
+      return `
+        <div class="bg-aura-bg border border-aura-border rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">${sig.auraId}</span>
+              <span class="text-xs font-extrabold text-white font-mono">${sig.symbol}</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${isBuy ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${sig.dir}</span>
+            </div>
+            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${statusClass}">${statusText}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-[11px] font-mono bg-aura-card/70 rounded-lg p-2 border border-aura-border/60">
+            <div><span class="text-slate-400 block text-[9px]">ENTRY</span><span class="text-white font-bold">${Number(sig.entry).toFixed(d)}</span></div>
+            <div><span class="text-slate-400 block text-[9px]">SL</span><span class="text-rose-400 font-bold">${Number(sig.sl).toFixed(d)}</span></div>
+            <div><span class="text-slate-400 block text-[9px]">TP</span><span class="text-emerald-400 font-bold">${Number(sig.tp).toFixed(d)}</span></div>
+          </div>
+          <div class="text-[10px] text-slate-400 flex items-center justify-between font-mono">
+            <span>${sig.timeframe || STATE.timeframe} • Score ${sig.score100 || 80}/100</span>
+            <span>${sig.createdAt || ''}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // Wrap analyzeRealMarketStructure to compute pre-market forecast & keep Live AI Signal rendered
+  if (typeof analyzeRealMarketStructure === 'function') {
+    const _prevAnalyze = analyzeRealMarketStructure;
+    analyzeRealMarketStructure = function(candles, mtfPack = null) {
+      _prevAnalyze(candles, mtfPack);
+      STATE.preMarketForecast = computePreMarketForecast(candles, STATE.symbol, STATE.timeframe);
+      renderLiveAiPersistentList();
+    };
+  }
+
+  // Wrap renderQualifiedSignalsGrids so every ledger update refreshes Live AI Signal persistence
+  if (typeof renderQualifiedSignalsGrids === 'function') {
+    const _prevRenderGrids = renderQualifiedSignalsGrids;
+    renderQualifiedSignalsGrids = function() {
+      _prevRenderGrids();
+      renderLiveAiPersistentList();
+    };
+  }
+
+  // Hydrate server & local stored signals on load
+  window.addEventListener('DOMContentLoaded', () => {
+    const stored = loadStoredLiveAiSignals();
+    if (stored.length > 0 && Array.isArray(STATE.permanentLedger)) {
+      const map = new Map();
+      STATE.permanentLedger.forEach(s => { if (s && s.auraId) map.set(s.auraId, s); });
+      stored.forEach(s => { if (s && s.auraId && !map.has(s.auraId)) map.set(s.auraId, s); });
+      STATE.permanentLedger = Array.from(map.values()).sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0));
+      if (typeof savePermanentSignalLedger === 'function') {
+        savePermanentSignalLedger(STATE.permanentLedger);
+      }
+    }
+    if (typeof hydrateLedgerFromServerEndpoint === 'function') {
+      hydrateLedgerFromServerEndpoint();
+    }
+    renderLiveAiPersistentList();
+  });
 })();
 </script>
 

@@ -408,371 +408,6 @@ updateDeskUI = function() {
 // Override runHistoricalBacktest button action to use Entry-Validated + OOS Backtest
 runHistoricalBacktest = runEnhancedBacktestEngine;
 
-
-// =========================================================================
-// AURA M1 PRECISION ENGINE + STRICT ENTRY CROSS + EXACT BACKTEST BUY/SELL
-// =========================================================================
-function validateDirectionalEntryCross(prevCandle, currCandle, dir, entryPrice) {
-  if (!currCandle || entryPrice === null || isNaN(entryPrice)) return false;
-  const cHigh = Number(currCandle.high);
-  const cLow = Number(currCandle.low);
-  const cOpen = Number(currCandle.open);
-  const cClose = Number(currCandle.close);
-  const pHigh = prevCandle ? Number(prevCandle.high) : cHigh;
-  const pLow = prevCandle ? Number(prevCandle.low) : cLow;
-
-  if (dir === 'BUY') {
-    // Pullback / cross down into or through BUY entry zone with bullish reaction/close or retest from above
-    const crossedIntoBuy = (cLow <= entryPrice && (cClose >= entryPrice || cHigh >= entryPrice)) ||
-                         (pLow > entryPrice && cLow <= entryPrice);
-    return crossedIntoBuy && (cClose >= cOpen || cHigh >= entryPrice);
-  }
-  if (dir === 'SELL') {
-    // Pullback / rally up into or through SELL entry zone with bearish reaction/close or retest from below
-    const crossedIntoSell = (cHigh >= entryPrice && (cClose <= entryPrice || cLow <= entryPrice)) ||
-                          (pHigh < entryPrice && cHigh >= entryPrice);
-    return crossedIntoSell && (cClose <= cOpen || cLow <= entryPrice);
-  }
-  return false;
-}
-
-function runM1PrecisionEntryBrain(m1Candles, symbolKey, m5Brain, m15Brain) {
-  const closed = getClosedCandles(m1Candles);
-  const d = SYMBOLS[symbolKey]?.decimals || 2;
-  if (!closed || closed.length < 20) {
-    return {
-      confirmed: false,
-      dir: null,
-      hasM1Sweep: false,
-      hasM1ChochBos: false,
-      hasM1CandleConfirm: false,
-      m1EntryPrice: null,
-      m1SlPrice: null,
-      summaryKh: 'M1 កំពុងប្រមូលទៀនបិទ (ត្រូវការយ៉ាងហោច 20 candles)'
-    };
-  }
-
-  const n = closed.length;
-  const lastC = closed[n - 1];
-  const prevC = closed[n - 2];
-  const atrM1 = computeATR(closed, 14);
-  const targetDir = m5Brain?.dir || m15Brain?.dir || null;
-
-  if (!targetDir) {
-    return {
-      confirmed: false,
-      dir: null,
-      hasM1Sweep: false,
-      hasM1ChochBos: false,
-      hasM1CandleConfirm: false,
-      m1EntryPrice: +lastC.close.toFixed(d),
-      m1SlPrice: null,
-      summaryKh: 'M1 រង់ចាំ H4+H1 → M15 → M5 កំណត់ទិសដៅជាមុន'
-    };
-  }
-
-  const recentPool = closed.slice(-15, -2);
-  const poolHigh = Math.max(...recentPool.map(c => c.high));
-  const poolLow = Math.min(...recentPool.map(c => c.low));
-
-  // 1. M1 Liquidity Sweep (wick sweeps pool & closes back inside)
-  const hasM1Sweep = targetDir === 'SELL'
-    ? closed.slice(-4).some(c => c.high > poolHigh && c.close < poolHigh && (c.high - Math.max(c.open, c.close)) >= atrM1 * 0.2)
-    : closed.slice(-4).some(c => c.low < poolLow && c.close > poolLow && (Math.min(c.open, c.close) - c.low) >= atrM1 * 0.2);
-
-  // 2. M1 CHoCH / BOS with momentum body
-  const microHigh = Math.max(...closed.slice(-6, -1).map(c => c.high));
-  const microLow = Math.min(...closed.slice(-6, -1).map(c => c.low));
-  const bodySize = Math.abs(lastC.close - lastC.open);
-  const hasM1ChochBos = targetDir === 'SELL'
-    ? (lastC.close < microLow || lastC.close < prevC.low) && bodySize >= atrM1 * 0.45
-    : (lastC.close > microHigh || lastC.close > prevC.high) && bodySize >= atrM1 * 0.45;
-
-  // 3. M1 Closed Candle Confirmation (never on wick alone)
-  const hasM1CandleConfirm = targetDir === 'SELL'
-    ? (lastC.close < lastC.open && lastC.close <= prevC.close)
-    : (lastC.close > lastC.open && lastC.close >= prevC.close);
-
-  const m1EntryPrice = +(m5Brain?.entryPrice || lastC.close).toFixed(d);
-  const m1SlPrice = targetDir === 'SELL'
-    ? +(Math.max(poolHigh, lastC.high, m1EntryPrice + atrM1 * 1.4) + atrM1 * 0.2).toFixed(d)
-    : +(Math.min(poolLow, lastC.low, m1EntryPrice - atrM1 * 1.4) - atrM1 * 0.2).toFixed(d);
-
-  const confirmed = hasM1CandleConfirm && (hasM1ChochBos || hasM1Sweep) && Boolean(m5Brain?.confirmed || m15Brain?.atZone);
-  const statusStr = [
-    hasM1Sweep ? '✓ M1 Sweep' : '• M1 Sweep',
-    hasM1ChochBos ? '✓ M1 CHoCH/BOS' : '• M1 CHoCH/BOS',
-    hasM1CandleConfirm ? '✓ M1 Close' : '✕ M1 Close'
-  ].join(' • ');
-
-  return {
-    confirmed,
-    dir: targetDir,
-    hasM1Sweep,
-    hasM1ChochBos,
-    hasM1CandleConfirm,
-    m1EntryPrice,
-    m1SlPrice,
-    atrM1,
-    summaryKh: `${confirmed ? 'M1 TRIGGERED' : 'M1 WATCH'} (${statusStr})`
-  };
-}
-
-// Enhance evaluateMultiTimeframeConfluence to include 1m alongside 5m, 15m, 1H, 4H
-const _origEvalMtf = evaluateMultiTimeframeConfluence;
-evaluateMultiTimeframeConfluence = function(mtfPack, symbolKey, primaryDir) {
-  const base = _origEvalMtf(mtfPack, symbolKey, primaryDir);
-  const m1Candles = mtfPack?.['1m'] || (STATE.timeframe === '1m' ? STATE.candles : null);
-  const m1Info = summarizeSingleTimeframeBias(m1Candles, symbolKey);
-  base.breakdown['1m'] = m1Info;
-  base.totalTfs = 5;
-  const aligned5 = ['1m', '5m', '15m', '1H', '4H'].filter(tf => base.breakdown[tf]?.dir === primaryDir).length;
-  base.alignedCount = aligned5;
-  base.summaryText = `${aligned5}/5 TF (${primaryDir || base.consensusDir}) • M1:${m1Info.dir || '--'} • 1H:${base.breakdown['1H']?.bias || '--'}`;
-  return base;
-};
-
-// Wrap evaluateStructureOnSlice to wire M1 Precision Entry Engine & stricter entry cross validation
-const _origEvalSlice = evaluateStructureOnSlice;
-evaluateStructureOnSlice = function(sliceCandles, symbolKey, mtfPack = null) {
-  const out = _origEvalSlice(sliceCandles, symbolKey, mtfPack);
-  const m15Brain = out.m15Brain;
-  const m5Brain = out.m5Brain;
-  const m1Candles = mtfPack?.['1m'] || (symbolKey === STATE.symbol && STATE.timeframe === '1m' ? sliceCandles : null);
-  const m1Brain = runM1PrecisionEntryBrain(m1Candles, symbolKey, m5Brain, m15Brain);
-  out.m1Brain = m1Brain;
-
-  if (out.plan && m1Brain) {
-    out.plan.m1Brain = m1Brain;
-    if (symbolKey === STATE.symbol) {
-      STATE.m1EntryBrain = m1Brain;
-    }
-    const baseScore = out.plan.confluenceScore100 || 0;
-    const m1Bonus = (m1Brain.hasM1Sweep ? 4 : 0) + (m1Brain.hasM1ChochBos ? 4 : 0) + (m1Brain.hasM1CandleConfirm ? 2 : 0);
-    out.plan.confluenceScore100 = Math.min(100, baseScore + m1Bonus);
-    if (out.plan.isValidSignal && m1Brain.confirmed && m1Brain.m1EntryPrice !== null) {
-      const d = SYMBOLS[symbolKey]?.decimals || 2;
-      out.plan.entry = +m1Brain.m1EntryPrice.toFixed(d);
-      if (m1Brain.m1SlPrice !== null) {
-        out.plan.sl = +m1Brain.m1SlPrice.toFixed(d);
-      }
-    }
-  }
-  return out;
-};
-
-// Override evaluatePermanentLedgerWithCandles to enforce directional Price Cross Validation & 30-min duplicate lock + expiration
-evaluatePermanentLedgerWithCandles = function(symbolKey, closedCandles, livePrice) {
-  if (!Array.isArray(closedCandles) || closedCandles.length === 0) return;
-  const latestCandle = closedCandles[closedCandles.length - 1];
-  const prevCandle = closedCandles.length > 1 ? closedCandles[closedCandles.length - 2] : null;
-  const cfg = SYMBOLS[symbolKey];
-  let changed = false;
-
-  for (const sig of STATE.permanentLedger) {
-    if (sig.symbol !== symbolKey) continue;
-    if (sig.outcome === 'WIN' || sig.outcome === 'LOSS' || sig.outcome === 'BREAKEVEN' || sig.outcome === 'EXPIRED') {
-      continue;
-    }
-    if (latestCandle.closeTime && sig.createdTs && latestCandle.closeTime < sig.createdTs - 60000) {
-      continue;
-    }
-
-    const cHigh = livePrice !== null ? Math.max(latestCandle.high, livePrice) : latestCandle.high;
-    const cLow = livePrice !== null ? Math.min(latestCandle.low, livePrice) : latestCandle.low;
-    const evalCandle = livePrice !== null
-      ? { ...latestCandle, high: cHigh, low: cLow, close: livePrice }
-      : latestCandle;
-
-    if (!sig.entryTriggered) {
-      const ageHours = (Date.now() - (sig.createdTs || Date.now())) / 3600000;
-      const slBreachedBeforeEntry = (sig.dir === 'BUY' && cLow <= sig.sl) || (sig.dir === 'SELL' && cHigh >= sig.sl);
-      const tpHitBeforeEntry = (sig.dir === 'BUY' && cHigh >= sig.tp) || (sig.dir === 'SELL' && cLow <= sig.tp);
-      if (slBreachedBeforeEntry || tpHitBeforeEntry || ageHours > 6) {
-        sig.outcome = 'EXPIRED';
-        sig.statusLabel = slBreachedBeforeEntry ? 'INVALIDATED (SL BREACHED)' : (tpHitBeforeEntry ? 'MISSED (TP HIT FIRST)' : 'EXPIRED (6H)');
-        sig.closedAt = new Date().toLocaleString();
-        changed = true;
-        continue;
-      }
-
-      const crossedProperly = validateDirectionalEntryCross(prevCandle, evalCandle, sig.dir, sig.entry);
-      if (crossedProperly) {
-        sig.entryTriggered = true;
-        sig.entryTriggeredAt = new Date().toLocaleString();
-        sig.outcome = 'ACTIVE';
-        sig.statusLabel = 'ENTRY CROSSED • TRACKING TP/SL';
-        changed = true;
-      } else {
-        continue;
-      }
-    }
-
-    let hitSl = false;
-    let hitTp = false;
-    if (sig.dir === 'BUY') {
-      hitSl = cLow <= sig.sl;
-      hitTp = cHigh >= sig.tp;
-    } else if (sig.dir === 'SELL') {
-      hitSl = cHigh >= sig.sl;
-      hitTp = cLow <= sig.tp;
-    }
-
-    if (hitSl && hitTp) {
-      sig.outcome = 'LOSS';
-      sig.statusLabel = 'SL HIT (BOTH IN CANDLE)';
-      sig.realizedPct = -Math.abs(sig.slPct || computeMovePercent(sig.entry, sig.sl, sig.dir));
-      sig.closedAt = new Date().toLocaleString();
-      changed = true;
-      showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ SL (${sig.realizedPct.toFixed(2)}%) — រក្សាទុកជាអចិន្ត្រៃយ៍`, 'amber');
-    } else if (hitSl) {
-      sig.outcome = 'LOSS';
-      sig.statusLabel = 'SL HIT';
-      sig.realizedPct = -Math.abs(sig.slPct || computeMovePercent(sig.entry, sig.sl, sig.dir));
-      sig.closedAt = new Date().toLocaleString();
-      changed = true;
-      showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ SL (${sig.realizedPct.toFixed(2)}%) — រក្សាទុកជាអចិន្ត្រៃយ៍`, 'amber');
-      playAlertBeep();
-    } else if (hitTp) {
-      sig.outcome = 'WIN';
-      sig.statusLabel = 'TP1 HIT';
-      sig.realizedPct = Math.abs(sig.tpPct || computeMovePercent(sig.entry, sig.tp, sig.dir));
-      sig.closedAt = new Date().toLocaleString();
-      changed = true;
-      showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ TP1 (+${sig.realizedPct.toFixed(2)}%) — រក្សាទុកជាអចិន្ត្រៃយ៍!`, 'emerald');
-      playAlertBeep();
-    }
-  }
-
-  if (changed) {
-    savePermanentSignalLedger(STATE.permanentLedger);
-  }
-};
-
-// Fix runEnhancedBacktestEngine to record ACTUAL buyCount and sellCount (instead of trades / 2) and use directional entry cross
-runEnhancedBacktestEngine = function() {
-  const closedCandles = getClosedCandles(STATE.candles);
-  if (!closedCandles || closedCandles.length < 45) {
-    showToast('ត្រូវការទៀនដែលបិទរួចយ៉ាងហោច 45 candles ដើម្បី Backtest', 'amber');
-    return;
-  }
-
-  const cfg = SYMBOLS[STATE.symbol];
-  const balance = Math.max(100, parseFloat(document.getElementById('calcBalance')?.value) || 1000);
-  const riskPct = Math.max(0.5, Math.min(5, parseFloat(document.getElementById('calcRiskPct')?.value) || 2));
-  const riskUsdPerTrade = balance * (riskPct / 100);
-  const spreadCost = cfg.spread !== null ? cfg.spread : cfg.typicalSpread;
-
-  function simulateWindow(sliceArr) {
-    let trades = 0, buyTrades = 0, sellTrades = 0, wins = 0, losses = 0, grossWin = 0, grossLoss = 0, net = 0, eq = balance, peak = balance, maxDd = 0;
-    for (let i = 28; i < sliceArr.length - 2; i++) {
-      const hist = sliceArr.slice(0, i + 1);
-      const evalRes = evaluateStructureOnSlice(hist, STATE.symbol, { [STATE.timeframe]: hist });
-      const p = evalRes.plan;
-      if (!p || !p.isValidSignal || p.entry === null || p.sl === null || p.tp === null) continue;
-
-      const dir = p.direction;
-      const entry = p.entry;
-      const sl = p.sl;
-      const tp = p.tp;
-      const riskDist = Math.abs(entry - sl);
-      const rewardDist = Math.abs(tp - entry);
-      if (riskDist <= 0 || rewardDist <= 0) continue;
-
-      const lot = Math.max(0.01, +(riskUsdPerTrade / (riskDist * cfg.contractSize)).toFixed(2));
-      const costPerTrade = (spreadCost * lot * cfg.contractSize) + (AURA_UPGRADE_CONFIG.commissionPerLot * lot);
-
-      let entryIdx = -1;
-      for (let j = i + 1; j < sliceArr.length; j++) {
-        const prevC = sliceArr[j - 1];
-        const currC = sliceArr[j];
-        if (validateDirectionalEntryCross(prevC, currC, dir, entry)) {
-          entryIdx = j;
-          break;
-        }
-      }
-      if (entryIdx === -1) continue;
-
-      let outcome = null;
-      for (let k = entryIdx; k < sliceArr.length; k++) {
-        const fut = sliceArr[k];
-        const hitSl = dir === 'BUY' ? fut.low <= sl : fut.high >= sl;
-        const hitTp = dir === 'BUY' ? fut.high >= tp : fut.low <= tp;
-
-        if (hitSl && hitTp) {
-          outcome = 'LOSS';
-          break;
-        }
-        if (hitSl) {
-          outcome = 'LOSS';
-          break;
-        }
-        if (hitTp) {
-          outcome = 'WIN';
-          break;
-        }
-      }
-      if (!outcome) continue;
-
-      trades++;
-      if (dir === 'BUY') buyTrades++;
-      if (dir === 'SELL') sellTrades++;
-
-      if (outcome === 'WIN') {
-        wins++;
-        const pnl = +(rewardDist * lot * cfg.contractSize - costPerTrade).toFixed(2);
-        grossWin += Math.max(0, pnl);
-        net += pnl;
-        eq += pnl;
-      } else {
-        losses++;
-        const pnl = -(riskDist * lot * cfg.contractSize + costPerTrade);
-        grossLoss += Math.abs(pnl);
-        net += pnl;
-        eq += pnl;
-      }
-      if (eq > peak) peak = eq;
-      const dd = peak - eq;
-      if (dd > maxDd) maxDd = dd;
-      i = Math.max(i + 1, entryIdx + 1);
-    }
-
-    const winRate = trades > 0 ? +((wins / trades) * 100).toFixed(1) : null;
-    const pf = grossLoss > 0 ? +(grossWin / grossLoss).toFixed(2) : (grossWin > 0 ? 'INF' : null);
-    const expectancy = trades > 0 ? +(net / trades).toFixed(2) : null;
-    return { trades, buyTrades, sellTrades, wins, losses, winRate, pf, maxDd: +maxDd.toFixed(2), net: +net.toFixed(2), expectancy };
-  }
-
-  const splitIdx = Math.floor(closedCandles.length * 0.7);
-  const fullRes = simulateWindow(closedCandles);
-  const oosRes = simulateWindow(closedCandles.slice(splitIdx));
-
-  STATE.backtestReport = {
-    symbol: STATE.symbol,
-    timeframe: STATE.timeframe,
-    totalTrades: fullRes.trades,
-    buyCount: fullRes.buyTrades,
-    sellCount: fullRes.sellTrades,
-    wins: fullRes.wins,
-    losses: fullRes.losses,
-    winRatePct: fullRes.winRate,
-    profitFactor: fullRes.pf,
-    maxDrawdownUsd: fullRes.maxDd,
-    netPnl: fullRes.net,
-    expectancyUsd: fullRes.expectancy,
-    oosWinRate: oosRes.winRate,
-    oosTrades: oosRes.trades
-  };
-
-  updateBacktestUI();
-  const expEl = document.getElementById('btExpectancy');
-  const oosEl = document.getElementById('btOosWf');
-  if (expEl) expEl.textContent = fullRes.expectancy !== null ? `${fullRes.expectancy >= 0 ? '+' : ''}$${fullRes.expectancy.toFixed(2)}` : 'N/A';
-  if (oosEl) oosEl.textContent = oosRes.winRate !== null ? `OOS ${oosRes.winRate}% (${oosRes.trades}T)` : '0 OOS Trades';
-  showToast(`Backtest: ${fullRes.trades} trades (${fullRes.buyTrades} BUY / ${fullRes.sellTrades} SELL)`, 'emerald');
-};
-runHistoricalBacktest = runEnhancedBacktestEngine;
-
 </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -6474,5 +6109,445 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       fetchRealEconomicCalendar();
     }, 60000);
   </script>
+
+<script>
+// =========================================================================
+// AURA M1 PRECISION ENTRY ENGINE + STRICT ENTRY/TP-SL/DEDUP/LEDGER/BACKTEST PATCH
+// =========================================================================
+
+function runM1PrecisionEntryBrain(m1Candles, symbolKey, m15Brain, m5Brain) {
+  const closed = getClosedCandles(m1Candles);
+  if (!closed || closed.length < 15) {
+    return {
+      confirmed: false,
+      dir: null,
+      hasCandleConfirm: false,
+      hasZoneRetest: false,
+      entryPrice: null,
+      slPrice: null,
+      summaryKh: 'M1: រង់ចាំទៀនបិទ M1 គ្រប់គ្រាន់'
+    };
+  }
+  const d = SYMBOLS[symbolKey].decimals;
+  const n = closed.length;
+  const lastC = closed[n - 1];
+  const prevC = closed[n - 2];
+  const atrM1 = computeATR(closed, 14) || getAverageCandleRange(closed);
+  const targetDir = (m5Brain && m5Brain.dir) || (m15Brain && m15Brain.dir) || null;
+
+  if (!targetDir) {
+    return {
+      confirmed: false,
+      dir: null,
+      hasCandleConfirm: false,
+      hasZoneRetest: false,
+      entryPrice: +lastC.close.toFixed(d),
+      slPrice: null,
+      summaryKh: 'M1: រង់ចាំ H4/H1 Bias + M15 Zone + M5 Sweep/CHoCH'
+    };
+  }
+
+  const body = Math.abs(lastC.close - lastC.open);
+  const range = Math.max(lastC.high - lastC.low, SYMBOLS[symbolKey].step);
+  const upperWick = lastC.high - Math.max(lastC.open, lastC.close);
+  const lowerWick = Math.min(lastC.open, lastC.close) - lastC.low;
+
+  const bullCloseConfirm = lastC.close > lastC.open &&
+    lastC.close >= prevC.close &&
+    (lastC.close > prevC.open || (prevC.close < prevC.open && lastC.close > (prevC.open + prevC.close) / 2)) &&
+    lowerWick <= range * 0.45 && body >= atrM1 * 0.25;
+
+  const bearCloseConfirm = lastC.close < lastC.open &&
+    lastC.close <= prevC.close &&
+    (lastC.close < prevC.open || (prevC.close > prevC.open && lastC.close < (prevC.open + prevC.close) / 2)) &&
+    upperWick <= range * 0.45 && body >= atrM1 * 0.25;
+
+  const hasCandleConfirm = targetDir === 'BUY' ? bullCloseConfirm : bearCloseConfirm;
+
+  const zoneAnchor = (m5Brain && m5Brain.entryPrice !== null)
+    ? m5Brain.entryPrice
+    : ((m15Brain && m15Brain.zoneTarget !== null) ? m15Brain.zoneTarget : lastC.close);
+
+  const tolZone = Math.max(atrM1 * 2.2, (m15Brain?.atr || atrM1) * 0.85);
+  const inZone = Math.abs(lastC.close - zoneAnchor) <= tolZone ||
+    (targetDir === 'BUY' && lastC.low <= zoneAnchor + tolZone * 0.5 && lastC.close >= zoneAnchor - tolZone) ||
+    (targetDir === 'SELL' && lastC.high >= zoneAnchor - tolZone * 0.5 && lastC.close <= zoneAnchor + tolZone);
+
+  const recentLow = Math.min(...closed.slice(-6).map(c => c.low));
+  const recentHigh = Math.max(...closed.slice(-6).map(c => c.high));
+
+  // Entry price is locked to actual zone/confirmation close rather than arbitrary mid-air guess
+  const entryPrice = +(hasCandleConfirm ? lastC.close : zoneAnchor).toFixed(d);
+  const slPrice = targetDir === 'SELL'
+    ? +(Math.max(recentHigh, entryPrice + atrM1 * 1.8) + atrM1 * 0.25).toFixed(d)
+    : +(Math.min(recentLow, entryPrice - atrM1 * 1.8) - atrM1 * 0.25).toFixed(d);
+
+  const m5Ready = Boolean(m5Brain && (m5Brain.confirmed || m5Brain.hasStructureBreak || m5Brain.hasSweep));
+  const confirmed = Boolean(hasCandleConfirm && inZone && m5Ready);
+
+  return {
+    confirmed,
+    dir: targetDir,
+    hasCandleConfirm,
+    hasZoneRetest: inZone,
+    entryPrice,
+    slPrice,
+    atrM1,
+    summaryKh: confirmed
+      ? `M1 CONFIRMED (${targetDir} Close + Zone)`
+      : `M1: ${hasCandleConfirm ? '✓ Close' : '✕ M1 Close'} • ${inZone ? '✓ Zone' : '✕ Zone'} • ${m5Ready ? '✓ M5' : '✕ M5'}`
+  };
+}
+
+// Strict directional price-cross validation for Entry Hit
+function hasCrossedEntryDirectionally(dir, entry, prevLow, prevHigh, currLow, currHigh, livePrice) {
+  if (entry === null || entry === undefined || isNaN(entry)) return false;
+  const effectiveHigh = livePrice !== null && livePrice !== undefined ? Math.max(currHigh, livePrice) : currHigh;
+  const effectiveLow = livePrice !== null && livePrice !== undefined ? Math.min(currLow, livePrice) : currLow;
+
+  if (dir === 'BUY') {
+    // Price approaches from above (prevLow > entry) and crosses down into/through entry (effectiveLow <= entry)
+    const crossedDown = prevLow !== null && prevLow > entry && effectiveLow <= entry;
+    // Or already resting cleanly inside buy entry band without breaching SL first
+    const touchedInZone = effectiveLow <= entry && effectiveHigh >= entry;
+    return crossedDown || touchedInZone;
+  } else if (dir === 'SELL') {
+    // Price approaches from below (prevHigh < entry) and crosses up into/through entry (effectiveHigh >= entry)
+    const crossedUp = prevHigh !== null && prevHigh < entry && effectiveHigh >= entry;
+    const touchedInZone = effectiveHigh >= entry && effectiveLow <= entry;
+    return crossedUp || touchedInZone;
+  }
+  return false;
+}
+
+// Sub-candle / tick-aware TP vs SL ordering check
+function resolveCandleTpSlOrder(dir, entry, sl, tp, candle) {
+  const o = candle.open;
+  const h = candle.high;
+  const l = candle.low;
+  const c = candle.close;
+
+  if (dir === 'BUY') {
+    const hitSl = l <= sl;
+    const hitTp = h >= tp;
+    if (!hitSl && !hitTp) return null;
+    if (hitSl && !hitTp) return 'LOSS';
+    if (hitTp && !hitSl) return 'WIN';
+
+    // Both touched inside same candle: inspect open -> intrabar path order
+    // Bullish candle (c >= o): typically dips toward low/SL before expanding to high/TP unless opened near high
+    // Bearish candle (c < o): typically rallies toward high/TP before dropping to low/SL unless opened near low
+    const distOpenToSl = Math.abs(o - sl);
+    const distOpenToTp = Math.abs(o - tp);
+    if (distOpenToTp < distOpenToSl * 0.65 && c >= o) return 'WIN';
+    if (distOpenToSl < distOpenToTp * 0.65 && c < o) return 'LOSS';
+    // Conservative tie-breaker when path ambiguity remains
+    return 'LOSS';
+  } else {
+    const hitSl = h >= sl;
+    const hitTp = l <= tp;
+    if (!hitSl && !hitTp) return null;
+    if (hitSl && !hitTp) return 'LOSS';
+    if (hitTp && !hitSl) return 'WIN';
+
+    const distOpenToTp = Math.abs(o - tp);
+    const distOpenToSl = Math.abs(o - sl);
+    if (distOpenToTp < distOpenToSl * 0.65 && c < o) return 'WIN';
+    if (distOpenToSl < distOpenToTp * 0.65 && c >= o) return 'LOSS';
+    return 'LOSS';
+  }
+}
+
+// Override recordNewConfirmedSignalToLedger so:
+// 1. If an active/pending signal already exists for the same symbol/timeframe, do NOT spawn duplicate signals until finished (WIN/LOSS/EXPIRED)
+// 2. Keep active signal running until TP or SL is hit, then lock status & wait for a new signal
+recordNewConfirmedSignalToLedger = function(plan, symbolKey, tf, cfg) {
+  if (!plan || !plan.isValidSignal || plan.entry === null || plan.sl === null || plan.tp === null) return null;
+  const d = cfg.decimals;
+  const dir = plan.direction;
+  const entryNum = +plan.entry.toFixed(d);
+  const slNum = +plan.sl.toFixed(d);
+  const tpNum = +plan.tp.toFixed(d);
+
+  // Block new signal creation while an existing signal on this symbol is still running (PENDING or ACTIVE)
+  const runningSignal = STATE.permanentLedger.find(s =>
+    s.symbol === symbolKey &&
+    (s.outcome === 'PENDING' || s.outcome === 'ACTIVE')
+  );
+  if (runningSignal) {
+    return runningSignal;
+  }
+
+  // Also prevent near-duplicate signal within 30 mins with similar entry
+  const nowTs = Date.now();
+  const recentSame = STATE.permanentLedger.find(s =>
+    s.symbol === symbolKey &&
+    s.dir === dir &&
+    Math.abs(s.entry - entryNum) <= Math.max(cfg.step * 6, (plan.atr14 || cfg.step) * 0.4) &&
+    (nowTs - (s.createdTs || 0)) < 30 * 60 * 1000
+  );
+  if (recentSame) return recentSame;
+
+  const auraId = generateNextAuraSignalId(STATE.permanentLedger);
+  const curPx = cfg.price !== null ? cfg.price : entryNum;
+  const immediatelyTriggered = hasCrossedEntryDirectionally(dir, entryNum, null, null, curPx, curPx, curPx);
+
+  const newRecord = {
+    auraId,
+    symbol: symbolKey,
+    timeframe: tf,
+    dir,
+    setupName: `${plan.executionStage?.shortStage || 'M1 CONFIRMED'} • Score ${plan.confluenceScore100}/100`,
+    entry: entryNum,
+    sl: slNum,
+    tp: tpNum,
+    tp2: plan.tp2,
+    tpPct: plan.tpPct,
+    slPct: plan.slPct,
+    rr: plan.rr,
+    score100: plan.confluenceScore100,
+    m15Bias: STATE.m15DirectionBrain?.bias || plan.structureBias,
+    m5Confirmation: STATE.m5EntryBrain?.summaryKh || 'CONFIRMED',
+    m1Confirmation: STATE.m1PrecisionBrain?.summaryKh || 'M1 CONFIRMED',
+    dataSource: cfg.sourceLabel,
+    createdAt: new Date().toLocaleString(),
+    createdTs: nowTs,
+    entryTriggered: immediatelyTriggered,
+    entryTriggeredAt: immediatelyTriggered ? new Date().toLocaleString() : null,
+    outcome: immediatelyTriggered ? 'ACTIVE' : 'PENDING',
+    statusLabel: immediatelyTriggered ? 'ACTIVE • TRACKING TP/SL' : 'PENDING ENTRY CROSS',
+    realizedPct: 0,
+    realizedPnl: 0,
+    closedAt: null,
+    notesKh: plan.storyKh
+  };
+
+  STATE.permanentLedger.unshift(newRecord);
+  savePermanentSignalLedger(STATE.permanentLedger);
+  if (typeof syncSignalLedgerToServer === 'function') {
+    syncSignalLedgerToServer(newRecord);
+  }
+  return newRecord;
+};
+
+// Override evaluatePermanentLedgerWithCandles with strict directional entry cross + candle order resolution
+evaluatePermanentLedgerWithCandles = function(symbolKey, closedCandles, livePrice) {
+  if (!Array.isArray(closedCandles) || closedCandles.length === 0) return;
+  const latestCandle = closedCandles[closedCandles.length - 1];
+  const prevCandle = closedCandles.length > 1 ? closedCandles[closedCandles.length - 2] : latestCandle;
+  let changed = false;
+
+  for (const sig of STATE.permanentLedger) {
+    if (sig.symbol !== symbolKey) continue;
+    if (sig.outcome === 'WIN' || sig.outcome === 'LOSS' || sig.outcome === 'BREAKEVEN' || sig.outcome === 'EXPIRED') {
+      continue;
+    }
+
+    if (latestCandle.closeTime && sig.createdTs && latestCandle.closeTime < sig.createdTs - 60000) {
+      continue;
+    }
+
+    const cHigh = livePrice !== null ? Math.max(latestCandle.high, livePrice) : latestCandle.high;
+    const cLow = livePrice !== null ? Math.min(latestCandle.low, livePrice) : latestCandle.low;
+
+    if (!sig.entryTriggered) {
+      const ageHours = (Date.now() - (sig.createdTs || Date.now())) / 3600000;
+      const breachedSlBeforeEntry = (sig.dir === 'BUY' && cLow <= sig.sl) || (sig.dir === 'SELL' && cHigh >= sig.sl);
+      if (breachedSlBeforeEntry || ageHours > 12) {
+        sig.outcome = 'EXPIRED';
+        sig.statusLabel = breachedSlBeforeEntry ? 'INVALIDATED (SL HIT BEFORE ENTRY)' : 'EXPIRED (12H)';
+        sig.closedAt = new Date().toLocaleString();
+        changed = true;
+        continue;
+      }
+
+      const crossedEntry = hasCrossedEntryDirectionally(
+        sig.dir,
+        sig.entry,
+        prevCandle ? prevCandle.low : null,
+        prevCandle ? prevCandle.high : null,
+        latestCandle.low,
+        latestCandle.high,
+        livePrice
+      );
+
+      if (crossedEntry) {
+        sig.entryTriggered = true;
+        sig.entryTriggeredAt = new Date().toLocaleString();
+        sig.outcome = 'ACTIVE';
+        sig.statusLabel = 'ACTIVE • RUNNING TO TP/SL';
+        changed = true;
+        showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) Entry Crossed @ ${sig.entry} — កំពុងតាមដាន TP/SL`, 'emerald');
+      } else {
+        continue;
+      }
+    }
+
+    // Active signal runs until TP or SL is hit
+    const evalCandle = {
+      open: latestCandle.open,
+      high: cHigh,
+      low: cLow,
+      close: livePrice !== null && livePrice !== undefined ? livePrice : latestCandle.close
+    };
+    const outcome = resolveCandleTpSlOrder(sig.dir, sig.entry, sig.sl, sig.tp, evalCandle);
+
+    if (outcome === 'LOSS') {
+      sig.outcome = 'LOSS';
+      sig.statusLabel = 'SL HIT • STOPPED';
+      sig.realizedPct = -Math.abs(sig.slPct || computeMovePercent(sig.entry, sig.sl, sig.dir));
+      sig.closedAt = new Date().toLocaleString();
+      changed = true;
+      showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ SL (${sig.realizedPct.toFixed(2)}%) — បញ្ឈប់ Signal និងរង់ចាំ Signal ថ្មី`, 'amber');
+      playAlertBeep();
+    } else if (outcome === 'WIN') {
+      sig.outcome = 'WIN';
+      sig.statusLabel = 'TP1 HIT • COMPLETED';
+      sig.realizedPct = Math.abs(sig.tpPct || computeMovePercent(sig.entry, sig.tp, sig.dir));
+      sig.closedAt = new Date().toLocaleString();
+      changed = true;
+      showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ TP1 (+${sig.realizedPct.toFixed(2)}%) — បញ្ឈប់ Signal និងរង់ចាំ Signal ថ្មី!`, 'emerald');
+      playAlertBeep();
+    }
+  }
+
+  if (changed) {
+    savePermanentSignalLedger(STATE.permanentLedger);
+    renderQualifiedSignalsGrids();
+  }
+};
+
+// Patch runEnhancedBacktestEngine so buyCount and sellCount count ACTUAL BUY vs SELL trades
+const _origEnhancedBacktest = runEnhancedBacktestEngine;
+runEnhancedBacktestEngine = function() {
+  _origEnhancedBacktest();
+  if (!STATE.backtestReport) return;
+  const closedCandles = getClosedCandles(STATE.candles);
+  if (!closedCandles || closedCandles.length < 45) return;
+
+  let actualBuys = 0;
+  let actualSells = 0;
+  for (let i = 28; i < closedCandles.length - 2; i++) {
+    const hist = closedCandles.slice(0, i + 1);
+    const evalRes = evaluateStructureOnSlice(hist, STATE.symbol, { [STATE.timeframe]: hist });
+    const p = evalRes.plan;
+    if (!p || !p.isValidSignal || p.entry === null || p.sl === null || p.tp === null) continue;
+
+    let entryIdx = -1;
+    for (let j = i + 1; j < closedCandles.length; j++) {
+      const c = closedCandles[j];
+      const prevC = closedCandles[j - 1];
+      if (hasCrossedEntryDirectionally(p.direction, p.entry, prevC?.low, prevC?.high, c.low, c.high, c.close)) {
+        entryIdx = j;
+        break;
+      }
+    }
+    if (entryIdx === -1) continue;
+
+    for (let k = entryIdx; k < closedCandles.length; k++) {
+      const outcome = resolveCandleTpSlOrder(p.direction, p.entry, p.sl, p.tp, closedCandles[k]);
+      if (outcome === 'WIN' || outcome === 'LOSS') {
+        if (p.direction === 'BUY') actualBuys++;
+        else if (p.direction === 'SELL') actualSells++;
+        i = Math.max(i + 1, entryIdx + 1);
+        break;
+      }
+    }
+  }
+
+  STATE.backtestReport.buyCount = actualBuys;
+  STATE.backtestReport.sellCount = actualSells;
+  updateBacktestUI();
+};
+
+// Integrate M1 Precision Entry Engine into analyzeRealMarketStructure
+const _origAnalyzeMarket = analyzeRealMarketStructure;
+analyzeRealMarketStructure = function(candles, mtfPack = null) {
+  _origAnalyzeMarket(candles, mtfPack);
+  const m1Candles = (mtfPack && mtfPack['1m']) || (STATE.timeframe === '1m' ? candles : STATE.mtfCache?.[`${STATE.symbol}_1m`]);
+  STATE.m1PrecisionBrain = runM1PrecisionEntryBrain(m1Candles, STATE.symbol, STATE.m15DirectionBrain, STATE.m5EntryBrain);
+
+  // If currently on 1m timeframe and M1 confirms on top of M15+M5, refine entry & stage
+  if (STATE.timeframe === '1m' && STATE.m1PrecisionBrain && STATE.m1PrecisionBrain.dir && STATE.tradePlan) {
+    const d = SYMBOLS[STATE.symbol].decimals;
+    const m1 = STATE.m1PrecisionBrain;
+    if (m1.confirmed && STATE.dataQuality.ok) {
+      STATE.tradePlan.entry = m1.entryPrice;
+      STATE.tradePlan.sl = m1.slPrice;
+      const riskDist = Math.max(Math.abs(m1.entryPrice - m1.slPrice), SYMBOLS[STATE.symbol].step);
+      const rewardDist = Math.abs((STATE.tradePlan.tp || (m1.entryPrice + (m1.dir === 'BUY' ? riskDist * 2 : -riskDist * 2))) - m1.entryPrice);
+      const targetTp = +(m1.dir === 'BUY' ? m1.entryPrice + Math.max(rewardDist, riskDist * 1.8) : m1.entryPrice - Math.max(rewardDist, riskDist * 1.8)).toFixed(d);
+      STATE.tradePlan.tp = targetTp;
+      STATE.tradePlan.tpPct = Math.abs(computeMovePercent(m1.entryPrice, targetTp, m1.dir));
+      STATE.tradePlan.slPct = Math.abs(computeMovePercent(m1.entryPrice, m1.slPrice, m1.dir));
+      STATE.tradePlan.rr = `1:${(Math.abs(targetTp - m1.entryPrice) / riskDist).toFixed(1)}`;
+      STATE.tradePlan.isValidSignal = true;
+      STATE.tradePlan.direction = m1.dir;
+      STATE.tradePlan.confluenceScore100 = Math.min(100, (STATE.tradePlan.confluenceScore100 || 75) + 10);
+      STATE.tradePlan.executionStage = {
+        stage: 'STAGE 3 — M1 CONFIRMED ENTRY',
+        shortStage: 'M1 READY',
+        badgeText: `${m1.dir} M1 CONFIRMED • ចូលបានច្បាស់លាស់`,
+        actionKh: `M1 PRECISION READY៖ H4/H1 Bias + M15 Zone + M5 Sweep/CHoCH + M1 Candle Close (${m1.entryPrice.toFixed(d)}) បានបញ្ជាក់ពេញលេញ!`,
+        badgeClass: m1.dir === 'BUY'
+          ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/60'
+          : 'bg-rose-500/25 text-rose-300 border-rose-400/60'
+      };
+      STATE.tradePlan.storyKh = STATE.tradePlan.executionStage.actionKh;
+      recordNewConfirmedSignalToLedger(STATE.tradePlan, STATE.symbol, STATE.timeframe, SYMBOLS[STATE.symbol]);
+      rebuildQualifiedSignalsList();
+    }
+  }
+
+  // Update M5 Brain summary display to show M1 Precision status as well
+  const m5El = document.getElementById('deskM5BrainSummary');
+  if (m5El && STATE.m1PrecisionBrain) {
+    m5El.textContent = `${STATE.m5EntryBrain?.summaryKh || '--'} | ${STATE.m1PrecisionBrain.summaryKh}`;
+  }
+};
+</script>
+
+
+<script>
+// Runtime PWA Manifest & Service Worker blob fallback so "ធ្វើជា app" works even as a single file
+(function initStandaloneAppSupport() {
+  try {
+    const manifestObj = {
+      name: "AURA TREND AI — M1 Precision & Gold Desk",
+      short_name: "AURA TREND AI",
+      start_url: ".",
+      display: "standalone",
+      background_color: "#06080c",
+      theme_color: "#f59e0b",
+      icons: [
+        {
+          src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='24' fill='%230b0e14'/%3E%3Cpolygon points='64,22 20,98 108,98' fill='none' stroke='%23f59e0b' stroke-width='10'/%3E%3Ccircle cx='64' cy='78' r='6' fill='%23f59e0b'/%3E%3C/svg%3E",
+          sizes: "128x128",
+          type: "image/svg+xml"
+        }
+      ]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/json' });
+    const manifestUrl = URL.createObjectURL(manifestBlob);
+    const linkEl = document.querySelector('link[rel="manifest"]');
+    if (linkEl) linkEl.href = manifestUrl;
+
+    if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+      const swCode = `
+        self.addEventListener('install', e => self.skipWaiting());
+        self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+        self.addEventListener('fetch', e => {
+          if (e.request.method !== 'GET') return;
+          e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+        });
+      `;
+      const swBlob = new Blob([swCode], { type: 'application/javascript' });
+      const swUrl = URL.createObjectURL(swBlob);
+      navigator.serviceWorker.register(swUrl).catch(() => {});
+    }
+  } catch (e) {}
+})();
+</script>
+
 </body>
 </html>

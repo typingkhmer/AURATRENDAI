@@ -444,10 +444,11 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
       background-color: #06080c;
       color: #e2e8f0;
       font-family: 'Inter', 'Noto Sans Khmer', sans-serif;
-      overflow-x: hidden;
-      height: 100dvh;
+      overflow-x: auto;
+      min-height: 100dvh;
       padding-top: env(safe-area-inset-top);
       padding-bottom: env(safe-area-inset-bottom);
+      -webkit-tap-highlight-color: rgba(245, 158, 11, 0.2);
     }
     ::-webkit-scrollbar {
       width: 6px;
@@ -525,8 +526,9 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
       box-shadow: 0 14px 36px -10px rgba(245, 158, 11, 0.28), inset 0 0 20px rgba(245, 158, 11, 0.06);
     }
     canvas {
-      touch-action: none;
+      touch-action: pan-x pan-y pinch-zoom;
       user-select: none;
+      -webkit-user-select: none;
     }
   </style>
   <meta name="theme-color" content="#06080c" />
@@ -1074,6 +1076,46 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             </div>
 
             <div id="deskPlanCard" class="rounded-xl bg-aura-card border border-amber-500/35 p-3.5 shadow-lg space-y-3 transition-all">
+
+              <!-- ផ្ទាំងណែនាំចូលផ្សារងាយយល់ (Clear Market Entry Guide Card) -->
+              <div id="marketEntryGuideCard" class="rounded-xl bg-gradient-to-br from-amber-500/12 via-aura-bg to-slate-900 border border-amber-500/45 p-3 space-y-2 shadow-md">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-extrabold text-amber-300 font-khmer">📌 ផ្ទាំងណែនាំចូលផ្សារ (ENTRY GUIDE)</span>
+                  </div>
+                  <span id="guideActionBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    WAIT
+                  </span>
+                </div>
+
+                <div id="guideActionHeadline" class="text-sm font-extrabold text-white font-khmer leading-snug">
+                  ⏳ រង់ចាំ (WAIT) — កុំទាន់ចូលផ្សារ
+                </div>
+
+                <div class="grid grid-cols-4 gap-1.5 text-center font-mono text-[10px]">
+                  <div class="bg-aura-card border border-aura-border rounded-lg p-1.5">
+                    <span class="text-slate-400 block text-[9px]">ENTRY</span>
+                    <b id="guideEntryVal" class="text-white">--</b>
+                  </div>
+                  <div class="bg-aura-card border border-rose-500/35 rounded-lg p-1.5">
+                    <span class="text-rose-400 block text-[9px]">STOP LOSS</span>
+                    <b id="guideSlVal" class="text-rose-400">--</b>
+                  </div>
+                  <div class="bg-aura-card border border-emerald-500/35 rounded-lg p-1.5">
+                    <span class="text-emerald-400 block text-[9px]">TARGET TP1</span>
+                    <b id="guideTpVal" class="text-emerald-400">--</b>
+                  </div>
+                  <div class="bg-aura-card border border-amber-500/35 rounded-lg p-1.5">
+                    <span class="text-amber-300 block text-[9px]">RISK %</span>
+                    <b id="guideRiskPctVal" class="text-amber-300">2.0%</b>
+                  </div>
+                </div>
+
+                <div class="bg-aura-bg/90 border border-aura-border rounded-lg p-2 text-[11px] font-khmer text-slate-200 leading-relaxed">
+                  <span class="text-amber-400 font-bold">មូលហេតុបច្ចេកទេស៖ </span>
+                  <span id="guideTechnicalReasonKh">កំពុងផ្ទៀងផ្ទាត់ទិសដៅ M15/M5/M1, Key Level, SMC និងការបិទទៀនបញ្ជាក់...</span>
+                </div>
+              </div>
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 flex-wrap">
                   <span id="deskPlanDirection" class="text-base font-extrabold font-mono text-amber-400">SCANNING...</span>
@@ -6844,75 +6886,79 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
 
 <script>
 // =========================================================================
-// AURA TREND AI v4 — SINGLE SIGNAL LOCK, STRICT CROSS & KHMER ENTRY GUIDE
+// AURA STRICT SIGNAL LOCK, ENTRY CROSS & TP/SL ORDER + ENTRY GUIDE ENGINE
 // =========================================================================
-(function initAuraV4EntryAndLockPatch() {
-  function getActiveOrPendingSignal(symbolKey) {
-    if (!Array.isArray(STATE.permanentLedger)) return null;
-    return STATE.permanentLedger.find(s =>
-      s &&
-      s.symbol === symbolKey &&
-      (s.outcome === 'PENDING' || s.outcome === 'ACTIVE')
-    ) || null;
-  }
+(function enhanceAuraSignalIntegrityAndGuide() {
+  // 1. Single Active Signal Lock:
+  // If any signal for symbolKey is currently PENDING or ACTIVE, NEVER generate another signal
+  // until that existing signal finishes (WIN, LOSS, or EXPIRED).
+  const prevRecordFn = window.recordNewConfirmedSignalToLedger;
+  window.recordNewConfirmedSignalToLedger = function(plan, symbolKey, tf, cfg) {
+    if (!Array.isArray(STATE.permanentLedger)) STATE.permanentLedger = [];
+    const existingOpen = STATE.permanentLedger.find(
+      s => s && s.symbol === symbolKey && (s.outcome === 'PENDING' || s.outcome === 'ACTIVE')
+    );
+    if (existingOpen) {
+      return existingOpen;
+    }
+    if (typeof prevRecordFn === 'function') {
+      return prevRecordFn(plan, symbolKey, tf, cfg);
+    }
+    return null;
+  };
 
-  // Enforce Single Active Signal Lock across signal recording
-  if (typeof recordNewConfirmedSignalToLedger === 'function') {
-    const _baseRecord = recordNewConfirmedSignalToLedger;
-    recordNewConfirmedSignalToLedger = function(plan, symbolKey, tf, cfg) {
-      const existingOpen = getActiveOrPendingSignal(symbolKey);
-      if (existingOpen) {
-        return existingOpen;
-      }
-      return _baseRecord(plan, symbolKey, tf, cfg);
-    };
-  }
-
-  // Strict directional price-cross check + sequential candle-by-candle backtest/ledger validation
-  function strictDirectionalCross(dir, entry, prevCandle, currCandle, livePrice) {
+  // 2. Strict Entry Cross Validation + Candle-by-Candle TP/SL Order Resolution (No skipped candles)
+  function strictDirectionalEntryCross(dir, entry, prevCandle, currCandle, livePrice) {
     if (entry === null || entry === undefined || isNaN(entry)) return false;
-    const cLow = livePrice !== null && livePrice !== undefined ? Math.min(currCandle.low, livePrice) : currCandle.low;
-    const cHigh = livePrice !== null && livePrice !== undefined ? Math.max(currCandle.high, livePrice) : currCandle.high;
-    const pLow = prevCandle ? prevCandle.low : null;
-    const pHigh = prevCandle ? prevCandle.high : null;
+    const h = livePrice !== null && livePrice !== undefined ? Math.max(currCandle.high, livePrice) : currCandle.high;
+    const l = livePrice !== null && livePrice !== undefined ? Math.min(currCandle.low, livePrice) : currCandle.low;
 
     if (dir === 'BUY') {
-      const cameFromAbove = pLow === null || pLow >= entry;
-      return cameFromAbove && cLow <= entry;
+      const cameFromAbove = prevCandle ? (prevCandle.low > entry) : true;
+      return (cameFromAbove && l <= entry) || (l <= entry && h >= entry);
     } else if (dir === 'SELL') {
-      const cameFromBelow = pHigh === null || pHigh <= entry;
-      return cameFromBelow && cHigh >= entry;
+      const cameFromBelow = prevCandle ? (prevCandle.high < entry) : true;
+      return (cameFromBelow && h >= entry) || (h >= entry && l <= entry);
     }
     return false;
   }
 
-  function resolveSingleCandleOutcome(dir, sl, tp, candle) {
-    if (!candle) return null;
+  function strictCandleTpSlOutcome(dir, entry, sl, tp, candle) {
+    const o = candle.open;
+    const h = candle.high;
+    const l = candle.low;
+    const c = candle.close;
+
     if (dir === 'BUY') {
-      const hitSl = candle.low <= sl;
-      const hitTp = candle.high >= tp;
-      if (hitSl && hitTp) {
-        return candle.close < candle.open ? 'LOSS' : 'WIN';
-      }
-      if (hitSl) return 'LOSS';
-      if (hitTp) return 'WIN';
-      return null;
+      const hitSl = l <= sl;
+      const hitTp = h >= tp;
+      if (!hitSl && !hitTp) return null;
+      if (hitSl && !hitTp) return 'LOSS';
+      if (hitTp && !hitSl) return 'WIN';
+
+      const dOpenSl = Math.abs(o - sl);
+      const dOpenTp = Math.abs(o - tp);
+      if (dOpenTp < dOpenSl * 0.6 && c >= o) return 'WIN';
+      if (dOpenSl < dOpenTp * 0.6 && c < o) return 'LOSS';
+      return 'LOSS';
     } else if (dir === 'SELL') {
-      const hitSl = candle.high >= sl;
-      const hitTp = candle.low <= tp;
-      if (hitSl && hitTp) {
-        return candle.close > candle.open ? 'LOSS' : 'WIN';
-      }
-      if (hitSl) return 'LOSS';
-      if (hitTp) return 'WIN';
-      return null;
+      const hitSl = h >= sl;
+      const hitTp = l <= tp;
+      if (!hitSl && !hitTp) return null;
+      if (hitSl && !hitTp) return 'LOSS';
+      if (hitTp && !hitSl) return 'WIN';
+
+      const dOpenTp = Math.abs(o - tp);
+      const dOpenSl = Math.abs(o - sl);
+      if (dOpenTp < dOpenSl * 0.6 && c < o) return 'WIN';
+      if (dOpenSl < dOpenTp * 0.6 && c >= o) return 'LOSS';
+      return 'LOSS';
     }
     return null;
   }
 
-  // Override evaluatePermanentLedgerWithCandles so every candle is checked strictly in sequence
-  evaluatePermanentLedgerWithCandles = function(symbolKey, closedCandles, livePrice) {
-    if (!Array.isArray(closedCandles) || closedCandles.length === 0) return;
+  window.evaluatePermanentLedgerWithCandles = function(symbolKey, closedCandles, livePrice) {
+    if (!Array.isArray(closedCandles) || closedCandles.length === 0 || !Array.isArray(STATE.permanentLedger)) return;
     let changed = false;
 
     for (const sig of STATE.permanentLedger) {
@@ -6921,29 +6967,28 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
         continue;
       }
 
-      const relevantCandles = closedCandles.filter(c => !sig.createdTs || !c.closeTime || c.closeTime >= sig.createdTs - 60000);
-      const scanList = relevantCandles.length > 0 ? relevantCandles : [closedCandles[closedCandles.length - 1]];
-
-      for (let i = 0; i < scanList.length; i++) {
-        const c = scanList[i];
-        const prevC = i > 0 ? scanList[i - 1] : (closedCandles.length > 1 ? closedCandles[closedCandles.length - 2] : null);
-        const isLast = i === scanList.length - 1;
-        const cHigh = isLast && livePrice !== null && livePrice !== undefined ? Math.max(c.high, livePrice) : c.high;
-        const cLow = isLast && livePrice !== null && livePrice !== undefined ? Math.min(c.low, livePrice) : c.low;
-        const evalCandle = { open: c.open, high: cHigh, low: cLow, close: isLast && livePrice !== null ? livePrice : c.close };
+      // Iterate candle-by-candle from signal creation time without skipping candles
+      const startIdx = Math.max(0, closedCandles.findIndex(c => !c.closeTime || !sig.createdTs || c.closeTime >= sig.createdTs - 60000));
+      for (let idx = startIdx; idx < closedCandles.length; idx++) {
+        const candle = closedCandles[idx];
+        const prevCandle = idx > 0 ? closedCandles[idx - 1] : null;
+        const isLast = idx === closedCandles.length - 1;
+        const cHigh = isLast && livePrice !== null && livePrice !== undefined ? Math.max(candle.high, livePrice) : candle.high;
+        const cLow = isLast && livePrice !== null && livePrice !== undefined ? Math.min(candle.low, livePrice) : candle.low;
+        const cClose = isLast && livePrice !== null && livePrice !== undefined ? livePrice : candle.close;
 
         if (!sig.entryTriggered) {
+          const breachedBeforeEntry = (sig.dir === 'BUY' && cLow <= sig.sl) || (sig.dir === 'SELL' && cHigh >= sig.sl);
           const ageHours = (Date.now() - (sig.createdTs || Date.now())) / 3600000;
-          const slBreachedBeforeEntry = (sig.dir === 'BUY' && cLow <= sig.sl) || (sig.dir === 'SELL' && cHigh >= sig.sl);
-          if (slBreachedBeforeEntry || ageHours > 12) {
+          if (breachedBeforeEntry || ageHours > 12) {
             sig.outcome = 'EXPIRED';
-            sig.statusLabel = slBreachedBeforeEntry ? 'INVALIDATED (SL BEFORE ENTRY)' : 'EXPIRED (12H)';
+            sig.statusLabel = breachedBeforeEntry ? 'INVALIDATED (SL HIT BEFORE ENTRY)' : 'EXPIRED (12H)';
             sig.closedAt = new Date().toLocaleString();
             changed = true;
             break;
           }
 
-          if (strictDirectionalCross(sig.dir, sig.entry, prevC, evalCandle, isLast ? livePrice : null)) {
+          if (strictDirectionalEntryCross(sig.dir, sig.entry, prevCandle, { ...candle, high: cHigh, low: cLow }, isLast ? livePrice : null)) {
             sig.entryTriggered = true;
             sig.entryTriggeredAt = new Date().toLocaleString();
             sig.outcome = 'ACTIVE';
@@ -6954,24 +6999,23 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
           }
         }
 
-        const outcome = resolveSingleCandleOutcome(sig.dir, sig.sl, sig.tp, evalCandle);
-        if (outcome === 'WIN') {
-          sig.outcome = 'WIN';
-          sig.statusLabel = 'TP1 HIT • COMPLETED';
-          sig.realizedPct = Math.abs(sig.tpPct || computeMovePercent(sig.entry, sig.tp, sig.dir));
-          sig.closedAt = new Date().toLocaleString();
-          changed = true;
-          showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ TP1 (+${sig.realizedPct.toFixed(2)}%) — រួចរាល់សម្រាប់ Signal ថ្មី!`, 'emerald');
-          playAlertBeep();
-          break;
-        } else if (outcome === 'LOSS') {
+        const evalCandle = { open: candle.open, high: cHigh, low: cLow, close: cClose };
+        const res = strictCandleTpSlOutcome(sig.dir, sig.entry, sig.sl, sig.tp, evalCandle);
+        if (res === 'LOSS') {
           sig.outcome = 'LOSS';
-          sig.statusLabel = 'SL HIT • COMPLETED';
+          sig.statusLabel = 'SL HIT • FINISHED';
           sig.realizedPct = -Math.abs(sig.slPct || computeMovePercent(sig.entry, sig.sl, sig.dir));
           sig.closedAt = new Date().toLocaleString();
           changed = true;
-          showToast(`${sig.auraId} (${sig.symbol} ${sig.dir}) ប៉ះ SL (${sig.realizedPct.toFixed(2)}%) — រួចរាល់សម្រាប់ Signal ថ្មី!`, 'amber');
-          playAlertBeep();
+          if (typeof playAlertBeep === 'function') playAlertBeep();
+          break;
+        } else if (res === 'WIN') {
+          sig.outcome = 'WIN';
+          sig.statusLabel = 'TP1 HIT • FINISHED';
+          sig.realizedPct = Math.abs(sig.tpPct || computeMovePercent(sig.entry, sig.tp, sig.dir));
+          sig.closedAt = new Date().toLocaleString();
+          changed = true;
+          if (typeof playAlertBeep === 'function') playAlertBeep();
           break;
         }
       }
@@ -6983,11 +7027,11 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     }
   };
 
-  // Override runEnhancedBacktestEngine to inspect every candle sequentially without skipping candles
-  runEnhancedBacktestEngine = function() {
-    const closedCandles = getClosedCandles(STATE.candles);
+  // Fix backtest loop so it steps forward candle-by-candle without skipping candles after entry
+  window.runEnhancedBacktestEngine = function() {
+    const closedCandles = typeof getClosedCandles === 'function' ? getClosedCandles(STATE.candles) : [];
     if (!closedCandles || closedCandles.length < 45) {
-      showToast('ត្រូវការទៀនដែលបិទរួចយ៉ាងហោច 45 candles ដើម្បី Backtest', 'amber');
+      if (typeof showToast === 'function') showToast('ត្រូវការទៀនដែលបិទរួចយ៉ាងហោច 45 candles ដើម្បី Backtest', 'amber');
       return;
     }
 
@@ -6997,13 +7041,11 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     const riskUsdPerTrade = balance * (riskPct / 100);
     const spreadCost = cfg.spread !== null ? cfg.spread : cfg.typicalSpread;
 
-    function simulateSeq(sliceArr) {
-      let trades = 0, wins = 0, losses = 0, buyTrades = 0, sellTrades = 0;
+    function runSim(sliceArr) {
+      let trades = 0, buys = 0, sells = 0, wins = 0, losses = 0;
       let grossWin = 0, grossLoss = 0, net = 0, eq = balance, peak = balance, maxDd = 0;
-      let busyUntilIdx = -1;
 
-      for (let i = 28; i < sliceArr.length - 1; i++) {
-        if (i <= busyUntilIdx) continue;
+      for (let i = 28; i < sliceArr.length - 2; i++) {
         const hist = sliceArr.slice(0, i + 1);
         const evalRes = evaluateStructureOnSlice(hist, STATE.symbol, { [STATE.timeframe]: hist });
         const p = evalRes.plan;
@@ -7017,14 +7059,16 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
         const rewardDist = Math.abs(tp - entry);
         if (riskDist <= 0 || rewardDist <= 0) continue;
 
+        const lot = Math.max(0.01, +(riskUsdPerTrade / (riskDist * cfg.contractSize)).toFixed(2));
+        const costPerTrade = (spreadCost * lot * cfg.contractSize) + ((AURA_UPGRADE_CONFIG?.commissionPerLot || 3.5) * lot);
+
         let entryIdx = -1;
         for (let j = i + 1; j < sliceArr.length; j++) {
-          const c = sliceArr[j];
-          const prevC = sliceArr[j - 1];
-          if ((dir === 'BUY' && c.low <= sl) || (dir === 'SELL' && c.high >= sl)) {
-            break;
-          }
-          if (strictDirectionalCross(dir, entry, prevC, c, c.close)) {
+          const prevC = j > 0 ? sliceArr[j - 1] : null;
+          const currC = sliceArr[j];
+          const breachedSlFirst = (dir === 'BUY' && currC.low <= sl) || (dir === 'SELL' && currC.high >= sl);
+          if (breachedSlFirst) break;
+          if (strictDirectionalEntryCross(dir, entry, prevC, currC, currC.close)) {
             entryIdx = j;
             break;
           }
@@ -7032,9 +7076,9 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
         if (entryIdx === -1) continue;
 
         let outcome = null;
-        let exitIdx = -1;
+        let exitIdx = entryIdx;
         for (let k = entryIdx; k < sliceArr.length; k++) {
-          const res = resolveSingleCandleOutcome(dir, sl, tp, sliceArr[k]);
+          const res = strictCandleTpSlOutcome(dir, entry, sl, tp, sliceArr[k]);
           if (res === 'WIN' || res === 'LOSS') {
             outcome = res;
             exitIdx = k;
@@ -7043,12 +7087,9 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
         }
         if (!outcome) continue;
 
-        const lot = Math.max(0.01, +(riskUsdPerTrade / (riskDist * cfg.contractSize)).toFixed(2));
-        const costPerTrade = (spreadCost * lot * cfg.contractSize) + ((AURA_UPGRADE_CONFIG?.commissionPerLot || 3.5) * lot);
-
         trades++;
-        if (dir === 'BUY') buyTrades++;
-        else if (dir === 'SELL') sellTrades++;
+        if (dir === 'BUY') buys++;
+        else if (dir === 'SELL') sells++;
 
         if (outcome === 'WIN') {
           wins++;
@@ -7067,25 +7108,27 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
         if (eq > peak) peak = eq;
         const dd = peak - eq;
         if (dd > maxDd) maxDd = dd;
-        busyUntilIdx = exitIdx;
+
+        // Continue scanning from the candle right after the trade closed (no candle skipped!)
+        i = exitIdx;
       }
 
       const winRate = trades > 0 ? +((wins / trades) * 100).toFixed(1) : null;
       const pf = grossLoss > 0 ? +(grossWin / grossLoss).toFixed(2) : (grossWin > 0 ? 'INF' : null);
       const expectancy = trades > 0 ? +(net / trades).toFixed(2) : null;
-      return { trades, wins, losses, buyTrades, sellTrades, winRate, pf, maxDd: +maxDd.toFixed(2), net: +net.toFixed(2), expectancy };
+      return { trades, buys, sells, wins, losses, winRate, pf, maxDd: +maxDd.toFixed(2), net: +net.toFixed(2), expectancy };
     }
 
     const splitIdx = Math.floor(closedCandles.length * 0.7);
-    const fullRes = simulateSeq(closedCandles);
-    const oosRes = simulateSeq(closedCandles.slice(splitIdx));
+    const fullRes = runSim(closedCandles);
+    const oosRes = runSim(closedCandles.slice(splitIdx));
 
     STATE.backtestReport = {
       symbol: STATE.symbol,
       timeframe: STATE.timeframe,
       totalTrades: fullRes.trades,
-      buyCount: fullRes.buyTrades,
-      sellCount: fullRes.sellTrades,
+      buyCount: fullRes.buys,
+      sellCount: fullRes.sells,
       wins: fullRes.wins,
       losses: fullRes.losses,
       winRatePct: fullRes.winRate,
@@ -7097,180 +7140,97 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
       oosTrades: oosRes.trades
     };
 
-    updateBacktestUI();
+    if (typeof updateBacktestUI === 'function') updateBacktestUI();
     const expEl = document.getElementById('btExpectancy');
     const oosEl = document.getElementById('btOosWf');
     if (expEl) expEl.textContent = fullRes.expectancy !== null ? `${fullRes.expectancy >= 0 ? '+' : ''}$${fullRes.expectancy.toFixed(2)}` : 'N/A';
     if (oosEl) oosEl.textContent = oosRes.winRate !== null ? `OOS ${oosRes.winRate}% (${oosRes.trades}T)` : '0 OOS Trades';
-    showToast(`Backtest (Strict Cross + Sequential): ${fullRes.trades} trades (${fullRes.buyTrades}B / ${fullRes.sellTrades}S)`, 'emerald');
+    if (typeof showToast === 'function') showToast(`Backtest (Strict Entry + Candle Order): ${fullRes.trades} trades`, 'emerald');
   };
+  window.runHistoricalBacktest = window.runEnhancedBacktestEngine;
 
-  // Clear Market Entry Guide Card in Khmer inside the AI Desk Sidebar
-  function ensureMarketEntryGuideCard() {
-    let card = document.getElementById('khmerMarketEntryGuideCard');
-    if (card) return card;
+  // 3. Update Clear Market Entry Guide Card (ផ្ទាំងណែនាំចូលផ្សារងាយយល់) in Khmer
+  function updateClearMarketEntryGuideCard() {
+    const plan = STATE.tradePlan;
+    const cfg = SYMBOLS[STATE.symbol] || SYMBOLS.XAUUSD;
+    const d = cfg.decimals;
+    const riskInput = parseFloat(document.getElementById('calcRiskPct')?.value) || 2;
 
-    const deskSidebar = document.getElementById('auraDeskSidebar');
-    const planCard = document.getElementById('deskPlanCard');
-    if (!deskSidebar || !planCard || !planCard.parentElement) return null;
-
-    card = document.createElement('div');
-    card.id = 'khmerMarketEntryGuideCard';
-    card.className = 'rounded-xl bg-aura-card border border-amber-500/45 p-3.5 space-y-2.5 shadow-lg font-khmer';
-    card.innerHTML = `
-      <div class="flex items-center justify-between gap-2 border-b border-aura-border pb-2">
-        <div class="flex items-center gap-1.5">
-          <span class="text-sm">🧭</span>
-          <h3 class="text-xs font-extrabold text-amber-400">ផ្ទាំងណែនាំចូលផ្សារ (MARKET ENTRY GUIDE)</h3>
-        </div>
-        <span id="entryGuideActionBadge" class="px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40">WAIT</span>
-      </div>
-
-      <div id="entryGuideLockBanner" class="text-[10.5px] font-mono px-2.5 py-1.5 rounded-lg bg-aura-bg border border-aura-border text-emerald-300 flex items-center justify-between">
-        <span>🔒 SINGLE SIGNAL LOCK</span>
-        <span id="entryGuideLockStatus">READY FOR NEW SIGNAL</span>
-      </div>
-
-      <div id="entryGuideHeadline" class="text-xs sm:text-sm font-extrabold text-white leading-snug">
-        កំពុងពិនិត្យស្ថានភាពទីផ្សារ...
-      </div>
-
-      <div class="grid grid-cols-4 gap-1.5 text-center font-mono text-[10.5px]">
-        <div class="bg-aura-bg border border-aura-border rounded-lg p-1.5">
-          <span class="text-[9px] text-slate-400 block">ENTRY</span>
-          <b id="guideEntryVal" class="text-white">--</b>
-        </div>
-        <div class="bg-aura-bg border border-rose-500/35 rounded-lg p-1.5">
-          <span class="text-[9px] text-rose-400 block">SL</span>
-          <b id="guideSlVal" class="text-rose-400">--</b>
-        </div>
-        <div class="bg-aura-bg border border-emerald-500/35 rounded-lg p-1.5">
-          <span class="text-[9px] text-emerald-400 block">TP1</span>
-          <b id="guideTpVal" class="text-emerald-400">--</b>
-        </div>
-        <div class="bg-aura-bg border border-amber-500/35 rounded-lg p-1.5">
-          <span class="text-[9px] text-amber-300 block">RISK %</span>
-          <b id="guideRiskPctVal" class="text-amber-300">2.0%</b>
-        </div>
-      </div>
-
-      <div id="entryGuideReasonKh" class="text-[11px] text-slate-200 bg-aura-bg/90 border border-aura-border rounded-lg p-2.5 leading-relaxed">
-        កំពុងគណនាមូលហេតុបច្ចេកទេសជាភាសាខ្មែរ...
-      </div>
-    `;
-
-    planCard.parentElement.insertBefore(card, planCard);
-    return card;
-  }
-
-  function renderMarketEntryGuideCard() {
-    ensureMarketEntryGuideCard();
-    const badgeEl = document.getElementById('entryGuideActionBadge');
-    const lockEl = document.getElementById('entryGuideLockStatus');
-    const headlineEl = document.getElementById('entryGuideHeadline');
+    const badgeEl = document.getElementById('guideActionBadge');
+    const headEl = document.getElementById('guideActionHeadline');
     const entryEl = document.getElementById('guideEntryVal');
     const slEl = document.getElementById('guideSlVal');
     const tpEl = document.getElementById('guideTpVal');
     const riskEl = document.getElementById('guideRiskPctVal');
-    const reasonEl = document.getElementById('entryGuideReasonKh');
-    if (!badgeEl || !headlineEl || !reasonEl) return;
+    const reasonEl = document.getElementById('guideTechnicalReasonKh');
 
-    const cfg = SYMBOLS[STATE.symbol] || SYMBOLS.XAUUSD;
-    const d = cfg.decimals;
-    const plan = STATE.tradePlan;
-    const riskPctInput = parseFloat(document.getElementById('calcRiskPct')?.value) || 2;
-    if (riskEl) riskEl.textContent = `${riskPctInput.toFixed(1)}%`;
+    if (riskEl) riskEl.textContent = `${riskInput.toFixed(1)}%`;
 
-    const activeSig = getActiveOrPendingSignal(STATE.symbol);
-    if (activeSig) {
-      const isBuy = activeSig.dir === 'BUY';
-      const actionCode = activeSig.outcome === 'ACTIVE'
-        ? (isBuy ? 'BUY RUNNING' : 'SELL RUNNING')
-        : (isBuy ? 'WAIT BUY ENTRY' : 'WAIT SELL ENTRY');
+    const activeLock = Array.isArray(STATE.permanentLedger)
+      ? STATE.permanentLedger.find(s => s && s.symbol === STATE.symbol && (s.outcome === 'PENDING' || s.outcome === 'ACTIVE'))
+      : null;
 
-      badgeEl.textContent = actionCode;
-      badgeEl.className = `px-2 py-0.5 rounded text-[10px] font-mono font-extrabold border ${
-        isBuy ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' : 'bg-rose-500/20 text-rose-300 border-rose-400/50'
-      }`;
-      if (lockEl) {
-        lockEl.textContent = `${activeSig.auraId} (${activeSig.outcome}) — រង់ចាំ TP/SL`;
-        lockEl.className = 'text-amber-300 font-bold';
-      }
-      headlineEl.textContent = activeSig.outcome === 'ACTIVE'
-        ? `កំពុងរត់ ${activeSig.dir} (${activeSig.auraId}) — កុំបង្កើត Signal ថ្មីជាន់គ្នា`
-        : `រង់ចាំតម្លៃឆ្លងកាត់ Entry ${Number(activeSig.entry).toFixed(d)} (${activeSig.auraId})`;
+    if (!plan) return;
 
-      if (entryEl) entryEl.textContent = Number(activeSig.entry).toFixed(d);
-      if (slEl) slEl.textContent = Number(activeSig.sl).toFixed(d);
-      if (tpEl) tpEl.textContent = Number(activeSig.tp).toFixed(d);
-      reasonEl.innerHTML = `
-        <b>ស្ថានភាព Signal កំពុងដំណើរការ (${activeSig.auraId}):</b> ${activeSig.notesKh || 'កំពុងតាមដាន TP និង SL។'}<br/>
-        <b>ច្បាប់ការពារ Signal ជាន់គ្នា:</b> ប្រព័ន្ធចាក់សោមិនបង្កើត Signal ថ្មីទេ រហូតដល់ ${activeSig.auraId} ប៉ះ TP (${Number(activeSig.tp).toFixed(d)}) ឬ SL (${Number(activeSig.sl).toFixed(d)}) ជាមុនសិន។
-      `;
-      return;
+    const valid = Boolean(plan.isValidSignal);
+    const shortStage = plan.executionStage?.shortStage || 'WAIT';
+    const isBuy = plan.direction === 'BUY';
+    const isSell = plan.direction === 'SELL';
+
+    let headlineKh = '⏳ រង់ចាំ (WAIT) — មិនទាន់មានសញ្ញាចូលផ្សារច្បាស់លាស់';
+    let badgeText = 'WAIT';
+    let badgeCls = 'px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+
+    if (valid && isBuy) {
+      headlineKh = shortStage === 'ENTRY READY'
+        ? '🟢 ចូលទិញឥឡូវនេះ (BUY NOW) — តម្លៃដល់តំបន់ Entry & បញ្ជាក់គ្រប់លក្ខខណ្ឌ'
+        : '🟢 BUY CONFIRMED — ទិសដៅឡើងត្រូវបានបញ្ជាក់ តាមដានតម្លៃ Entry';
+      badgeText = 'BUY NOW';
+      badgeCls = 'px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50';
+    } else if (valid && isSell) {
+      headlineKh = shortStage === 'ENTRY READY'
+        ? '🔴 ចូលលក់ឥឡូវនេះ (SELL NOW) — តម្លៃដល់តំបន់ Entry & បញ្ជាក់គ្រប់លក្ខខណ្ឌ'
+        : '🔴 SELL CONFIRMED — ទិសដៅចុះត្រូវបានបញ្ជាក់ តាមដានតម្លៃ Entry';
+      badgeText = 'SELL NOW';
+      badgeCls = 'px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-rose-500/20 text-rose-300 border border-rose-400/50';
+    } else if (activeLock) {
+      headlineKh = `🔒 កំពុងរក្សា Signal ចាស់ (${activeLock.auraId} • ${activeLock.dir} ${activeLock.outcome}) — រង់ចាំប៉ះ TP/SL សិន`;
+      badgeText = `LOCKED (${activeLock.outcome})`;
+      badgeCls = 'px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-blue-500/20 text-blue-300 border border-blue-400/50';
     }
 
-    if (lockEl) {
-      lockEl.textContent = 'NO OPEN SIGNAL • READY';
-      lockEl.className = 'text-emerald-400 font-bold';
+    if (badgeEl) {
+      badgeEl.textContent = badgeText;
+      badgeEl.className = badgeCls;
     }
+    if (headEl) headEl.textContent = headlineKh;
 
-    const stgCode = plan?.executionStage?.shortStage || 'WAIT';
-    const dir = plan?.direction || 'WAIT';
-    const candDir = plan?.candidateDirection || 'WAIT';
+    const dispEntry = activeLock ? Number(activeLock.entry).toFixed(d) : (plan.entry !== null ? Number(plan.entry).toFixed(d) : '--');
+    const dispSl = activeLock ? Number(activeLock.sl).toFixed(d) : (plan.sl !== null ? Number(plan.sl).toFixed(d) : '--');
+    const dispTp = activeLock ? Number(activeLock.tp).toFixed(d) : (plan.tp !== null ? Number(plan.tp).toFixed(d) : '--');
 
-    let guideAction = 'WAIT';
-    let badgeCls = 'bg-amber-500/20 text-amber-300 border-amber-500/40';
-    let headlineKh = 'WAIT — មិនទាន់ចូលផ្សារទេ (រង់ចាំការបញ្ជាក់)';
+    if (entryEl) entryEl.textContent = dispEntry;
+    if (slEl) slEl.textContent = dispSl;
+    if (tpEl) tpEl.textContent = dispTp;
 
-    if (plan && plan.isValidSignal && (dir === 'BUY' || dir === 'SELL')) {
-      if (stgCode === 'ENTRY READY' || stgCode === 'M1 READY') {
-        guideAction = dir === 'BUY' ? 'BUY NOW' : 'SELL NOW';
-      } else {
-        guideAction = dir === 'BUY' ? 'BUY CONFIRMED' : 'SELL CONFIRMED';
-      }
-      badgeCls = dir === 'BUY'
-        ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/60'
-        : 'bg-rose-500/25 text-rose-300 border-rose-400/60';
-      headlineKh = `${guideAction} — លក្ខខណ្ឌគ្រប់គ្រាន់ (${plan.confluenceScore100}/100) ចូលតាមផែនការ`;
-    } else if (candDir === 'BUY' || candDir === 'SELL') {
-      guideAction = `WAIT ${candDir}`;
-      headlineKh = `WAIT — រង់ចាំតម្លៃមកដល់តំបន់ ${candDir} និងបញ្ជាក់ទៀនបិទ`;
+    if (reasonEl) {
+      const m15Txt = STATE.m15DirectionBrain?.summaryKh || 'M15 កំពុងស្កេន';
+      const m5Txt = STATE.m5EntryBrain?.summaryKh || 'M5 កំពុងស្កេន';
+      const m1Txt = STATE.m1PrecisionBrain?.summaryKh || '';
+      const lockNote = activeLock
+        ? `ប្រព័ន្ធកំពុងចាក់សោ Signal ${activeLock.auraId} (${activeLock.dir} @ ${Number(activeLock.entry).toFixed(d)}, SL ${Number(activeLock.sl).toFixed(d)}, TP ${Number(activeLock.tp).toFixed(d)}) រហូតដល់ប៉ះ TP ឬ SL ទើបបង្កើត Signal ថ្មី។ `
+        : '';
+      reasonEl.textContent = `${lockNote}${plan.predictiveScenarioKh || plan.storyKh} (${m15Txt} • ${m5Txt}${m1Txt ? ' • ' + m1Txt : ''})`;
     }
-
-    badgeEl.textContent = guideAction;
-    badgeEl.className = `px-2 py-0.5 rounded text-[10px] font-mono font-extrabold border ${badgeCls}`;
-    headlineEl.textContent = headlineKh;
-
-    const hasLevels = plan && plan.entry !== null && plan.sl !== null && plan.tp !== null && candDir !== 'WAIT';
-    if (entryEl) entryEl.textContent = hasLevels ? plan.entry.toFixed(d) : '--';
-    if (slEl) slEl.textContent = hasLevels ? plan.sl.toFixed(d) : '--';
-    if (tpEl) tpEl.textContent = hasLevels ? plan.tp.toFixed(d) : '--';
-
-    const reasonParts = [];
-    if (!STATE.dataQuality?.ok) {
-      reasonParts.push(STATE.dataQuality?.reasonKh || 'ទិន្នន័យកំពុងធ្វើបច្ចុប្បន្នភាព។');
-    } else {
-      reasonParts.push(`M15: ${STATE.m15DirectionBrain?.summaryKh || 'កំពុងវិភាគ'}`);
-      reasonParts.push(`M5: ${STATE.m5EntryBrain?.summaryKh || 'កំពុងរង់ចាំ Sweep/CHoCH'}`);
-      if (STATE.m1PrecisionBrain?.summaryKh) reasonParts.push(STATE.m1PrecisionBrain.summaryKh);
-      if (plan?.predictiveScenarioKh) reasonParts.push(plan.predictiveScenarioKh);
-    }
-
-    reasonEl.innerHTML = `<b>មូលហេតុបច្ចេកទេស:</b> ${reasonParts.join(' • ')}`;
   }
 
-  if (typeof updateDeskUI === 'function') {
-    const _baseDeskUi = updateDeskUI;
-    updateDeskUI = function() {
-      _baseDeskUi();
-      renderMarketEntryGuideCard();
+  const origUpdateDesk = window.updateDeskUI;
+  if (typeof origUpdateDesk === 'function') {
+    window.updateDeskUI = function() {
+      origUpdateDesk();
+      updateClearMarketEntryGuideCard();
     };
   }
-
-  window.addEventListener('DOMContentLoaded', () => {
-    renderMarketEntryGuideCard();
-  });
 })();
 </script>
 

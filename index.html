@@ -6579,7 +6579,7 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
 (function initStandaloneAppSupport() {
   try {
     const manifestObj = {
-      name: "AURA TREND AI — M1 Precision & Gold Desk",
+      name: "AURA TREND AI — Pro Gold & Multi-TF App",
       short_name: "AURA TREND AI",
       start_url: ".",
       display: "standalone",
@@ -7332,5 +7332,449 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
 })();
 </script>
 
+<script>
+
+// =========================================================================
+// AURA TREND AI — UNIFIED HTF (H4/H1) TARGET BRAIN, STRICT SIGNAL LOCK & LIVE ENTRY TRACKER
+// =========================================================================
+(function initAuraUnifiedEngine() {
+  if (window.__AURA_UNIFIED_ENGINE_LOADED__) return;
+  window.__AURA_UNIFIED_ENGINE_LOADED__ = true;
+
+  const AURA_CFG = {
+    serverLedgerEndpoint: (typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http') && !window.location.hostname.includes('github.io')) ? '/api/signals' : '',
+    brokerTimezone: 'Asia/Phnom_Penh (UTC+7)',
+    commissionPerLot: 3.5,
+    slippagePointsGold: 0.15,
+    newsBlackoutKeywords: ['CPI', 'NFP', 'FOMC', 'PCE', 'INTEREST RATE', 'POWELL', 'NON-FARM', 'CORE INFLATION'],
+    telegramChatId: '955031659',
+    telegramBotToken: '9189508348:AAFbWSBVtwcgcntLU9415_4u3Tw08Gps_JE',
+    telegramSentKey: 'AURA_V4_TG_SENT_IDS_V1',
+    bgScanMs: 12000
+  };
+
+  function auraFormatKhTime(ts = Date.now()) {
+    try {
+      const dt = new Date(ts);
+      const dStr = dt.toLocaleDateString('km-KH', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'Asia/Phnom_Penh'
+      });
+      const tStr = dt.toLocaleTimeString('km-KH', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+        timeZone: 'Asia/Phnom_Penh'
+      });
+      return `${dStr} • ម៉ោង ${tStr}`;
+    } catch (e) {
+      return new Date(ts).toLocaleString();
+    }
+  }
+
+  // 1. H4 & H1 Target / Draw-on-Liquidity & Zone Brain
+  window.computeHtfTargetBrain = function(mtfPack, symbolKey) {
+    const cfg = (typeof SYMBOLS !== 'undefined' && SYMBOLS[symbolKey]) ? SYMBOLS[symbolKey] : { decimals: 2, step: 0.01 };
+    const d = cfg.decimals || 2;
+    const c4h = mtfPack && mtfPack['4H'] ? mtfPack['4H'] : null;
+    const c1h = mtfPack && mtfPack['1H'] ? mtfPack['1H'] : null;
+
+    const closed4H = typeof getClosedCandles === 'function' && c4h ? getClosedCandles(c4h) : [];
+    const closed1H = typeof getClosedCandles === 'function' && c1h ? getClosedCandles(c1h) : [];
+
+    if (closed1H.length < 15 && closed4H.length < 15) {
+      return {
+        bias: 'NEUTRAL',
+        dir: null,
+        htfTarget: null,
+        htfTargetType: '--',
+        actionZone: null,
+        pdZone: '--',
+        summaryKh: 'កំពុងទាញទិន្នន័យ H4 និង H1 ដើម្បីកំណត់គោលដៅធំ និងតំបន់ចូល...'
+      };
+    }
+
+    const baseClosed = closed4H.length >= 15 ? closed4H : closed1H;
+    const info1H = closed1H.length >= 15 && typeof summarizeSingleTimeframeBias === 'function' ? summarizeSingleTimeframeBias(c1h, symbolKey) : null;
+    const info4H = closed4H.length >= 15 && typeof summarizeSingleTimeframeBias === 'function' ? summarizeSingleTimeframeBias(c4h, symbolKey) : info1H;
+
+    const recent = baseClosed.slice(-30);
+    const highPool = +Math.max(...recent.map(c => c.high)).toFixed(d);
+    const lowPool = +Math.min(...recent.map(c => c.low)).toFixed(d);
+    const midEq = +((highPool + lowPool) / 2).toFixed(d);
+    const lastPrice = +baseClosed[baseClosed.length - 1].close.toFixed(d);
+    const atr = typeof computeATR === 'function' ? computeATR(baseClosed, 14) : (cfg.step * 25);
+
+    let dir = null;
+    if (info4H && info1H && info4H.dir && info4H.dir === info1H.dir) {
+      dir = info4H.dir;
+    } else if (info1H && info1H.dir) {
+      dir = info1H.dir;
+    } else if (info4H && info4H.dir) {
+      dir = info4H.dir;
+    } else {
+      dir = lastPrice >= midEq ? 'BUY' : 'SELL';
+    }
+
+    const pdZone = lastPrice <= midEq ? 'DISCOUNT (<50%)' : 'PREMIUM (>50%)';
+    let htfTarget = null;
+    let htfTargetType = '--';
+    let actionZone = null;
+
+    if (dir === 'BUY') {
+      htfTarget = highPool > lastPrice ? highPool : +(lastPrice + atr * 2.2).toFixed(d);
+      htfTargetType = highPool > lastPrice ? 'HTF Buy-Side Liquidity (BSL)' : 'HTF Bullish Projection';
+      const zLow = Math.min(lowPool, +(lastPrice - atr * 0.9).toFixed(d));
+      const zHigh = +(Math.min(midEq, zLow + atr * 0.65)).toFixed(d);
+      actionZone = { low: +zLow.toFixed(d), high: +Math.max(zLow, zHigh).toFixed(d), label: 'H1/H4 BUY ZONE' };
+    } else {
+      htfTarget = lowPool < lastPrice ? lowPool : +(lastPrice - atr * 2.2).toFixed(d);
+      htfTargetType = lowPool < lastPrice ? 'HTF Sell-Side Liquidity (SSL)' : 'HTF Bearish Projection';
+      const zHigh = Math.max(highPool, +(lastPrice + atr * 0.9).toFixed(d));
+      const zLow = +(Math.max(midEq, zHigh - atr * 0.65)).toFixed(d);
+      actionZone = { low: +Math.min(zLow, zHigh).toFixed(d), high: +zHigh.toFixed(d), label: 'H1/H4 SELL ZONE' };
+    }
+
+    const bias = dir === 'BUY' ? 'BULLISH HTF' : 'BEARISH HTF';
+    const summaryKh = `H4/H1 (${bias} • ${pdZone}): គោលដៅធំ ${Number(htfTarget).toFixed(d)} (${htfTargetType}) | តំបន់រង់ចាំ ${actionZone.low.toFixed(d)} - ${actionZone.high.toFixed(d)}`;
+
+    return {
+      bias,
+      dir,
+      htfTarget,
+      htfTargetType,
+      actionZone,
+      pdZone,
+      midEq,
+      summaryKh
+    };
+  };
+
+  // Upgrade buildDedicated1HPlan so 1H/4H plan clearly shows target & action zone
+  if (typeof buildDedicated1HPlan === 'function') {
+    const _orig1H = buildDedicated1HPlan;
+    window.buildDedicated1HPlan = function(mtfPack, symbolKey) {
+      const basePlan = _orig1H(mtfPack, symbolKey);
+      const htf = window.computeHtfTargetBrain(mtfPack, symbolKey);
+      const cfg = (typeof SYMBOLS !== 'undefined' && SYMBOLS[symbolKey]) ? SYMBOLS[symbolKey] : { decimals: 2 };
+      const d = cfg.decimals || 2;
+      if (!htf || !htf.dir) return basePlan;
+
+      const entryNum = basePlan ? parseFloat(basePlan.entry) : (htf.actionZone ? +((htf.actionZone.low + htf.actionZone.high) / 2).toFixed(d) : null);
+      if (!entryNum || isNaN(entryNum)) return basePlan;
+
+      const slNum = basePlan ? parseFloat(basePlan.sl) : +(htf.dir === 'BUY' ? entryNum - (htf.htfTarget ? Math.abs(htf.htfTarget - entryNum) * 0.45 : 8) : entryNum + (htf.htfTarget ? Math.abs(entryNum - htf.htfTarget) * 0.45 : 8)).toFixed(d);
+      const tpNum = htf.htfTarget ? +Number(htf.htfTarget).toFixed(d) : (basePlan ? parseFloat(basePlan.tp) : entryNum);
+      const tpPct = typeof computeMovePercent === 'function' ? Math.abs(computeMovePercent(entryNum, tpNum, htf.dir)) : 0;
+      const slPct = typeof computeMovePercent === 'function' ? Math.abs(computeMovePercent(entryNum, slNum, htf.dir)) : 0;
+      const riskDist = Math.max(Math.abs(entryNum - slNum), 0.0001);
+      const rrNum = (Math.abs(tpNum - entryNum) / riskDist).toFixed(1);
+
+      return {
+        id: `1H4H-TARGET-${symbolKey}-${htf.dir}-${entryNum.toFixed(d)}`,
+        symbol: symbolKey,
+        timeframe: 'H4+H1',
+        isDedicated1H: true,
+        stage: 'HTF TARGET PLAN',
+        dir: htf.dir,
+        pattern: `H4/H1 ${htf.bias} • Target ${tpNum.toFixed(d)}`,
+        entry: entryNum.toFixed(d),
+        sl: slNum.toFixed(d),
+        tp: tpNum.toFixed(d),
+        tpPct,
+        slPct,
+        rr: `1:${rrNum}`,
+        score: 'H4+H1',
+        kh: `${htf.summaryKh} — រង់ចាំតម្លៃចូលតំបន់ ${htf.actionZone ? `${htf.actionZone.low.toFixed(d)} - ${htf.actionZone.high.toFixed(d)}` : entryNum.toFixed(d)} ដើម្បីឆ្ពោះទៅ ${tpNum.toFixed(d)}។`,
+        isCompleted: false
+      };
+    };
+  }
+
+  // 2. Strict Signal Lock & Entry Hit Timestamp Tracking
+  // Never spawn a new signal while an existing signal on the same symbol is PENDING or ACTIVE.
+  // If price passes/misses entry without hitting SL first, mark MISSED_ENTRY (kept in history, NOT replacing with a random new signal until clean fresh setup).
+  if (typeof recordNewConfirmedSignalToLedger === 'function') {
+    window.recordNewConfirmedSignalToLedger = function(plan, symbolKey, tf, cfg) {
+      if (!plan || !plan.isValidSignal || plan.entry === null || plan.sl === null || plan.tp === null) return null;
+      if (typeof STATE === 'undefined' || !Array.isArray(STATE.permanentLedger)) return null;
+
+      const activeOpen = STATE.permanentLedger.find(
+        s => s.symbol === symbolKey && (s.outcome === 'PENDING' || s.outcome === 'ACTIVE')
+      );
+      if (activeOpen) {
+        return activeOpen;
+      }
+
+      const d = (cfg && cfg.decimals) || 2;
+      const dir = plan.direction;
+      const entryNum = +Number(plan.entry).toFixed(d);
+      const slNum = +Number(plan.sl).toFixed(d);
+      const tpNum = +Number(plan.tp).toFixed(d);
+      const nowTs = Date.now();
+
+      const recentSame = STATE.permanentLedger.find(s =>
+        s.symbol === symbolKey &&
+        s.dir === dir &&
+        Math.abs(Number(s.entry) - entryNum) <= Math.max((cfg?.step || 0.01) * 6, (plan.atr14 || 0.5) * 0.35) &&
+        (nowTs - (s.createdTs || 0)) < 45 * 60 * 1000
+      );
+      if (recentSame) return recentSame;
+
+      const auraId = typeof generateNextAuraSignalId === 'function'
+        ? generateNextAuraSignalId(STATE.permanentLedger)
+        : `AURA-${String(STATE.permanentLedger.length + 1).padStart(4, '0')}`;
+
+      const curPx = (cfg && cfg.price !== null && cfg.price !== undefined) ? Number(cfg.price) : entryNum;
+      const immediatelyHit = typeof hasCrossedEntryDirectionally === 'function'
+        ? hasCrossedEntryDirectionally(dir, entryNum, null, null, curPx, curPx, curPx)
+        : false;
+
+      const createdKh = auraFormatKhTime(nowTs);
+      const hitKh = immediatelyHit ? auraFormatKhTime(nowTs) : null;
+
+      const newRecord = {
+        auraId,
+        symbol: symbolKey,
+        timeframe: tf,
+        dir,
+        setupName: `${plan.executionStage?.shortStage || 'CONFIRMED'} • Score ${plan.confluenceScore100 || 80}/100`,
+        entry: entryNum,
+        sl: slNum,
+        tp: tpNum,
+        tp2: plan.tp2 || null,
+        tpPct: plan.tpPct || 0,
+        slPct: plan.slPct || 0,
+        rr: plan.rr || '--',
+        score100: plan.confluenceScore100 || 80,
+        m15Bias: STATE.m15DirectionBrain?.bias || plan.structureBias || '--',
+        m5Confirmation: STATE.m5EntryBrain?.summaryKh || '--',
+        m1Confirmation: STATE.m1PrecisionBrain?.summaryKh || '--',
+        dataSource: cfg?.sourceLabel || 'LIVE',
+        createdAt: new Date(nowTs).toLocaleString(),
+        createdTs: nowTs,
+        khmerTimestamp: createdKh,
+        entryTriggered: immediatelyHit,
+        entryTriggeredAt: immediatelyHit ? new Date(nowTs).toLocaleString() : null,
+        entryHitTimeKh: hitKh,
+        entryHitTs: immediatelyHit ? nowTs : null,
+        outcome: immediatelyHit ? 'ACTIVE' : 'PENDING',
+        statusLabel: immediatelyHit ? `ACTIVE • ដល់ ENTRY ម៉ោង ${hitKh}` : 'PENDING • រង់ចាំដល់ ENTRY',
+        realizedPct: 0,
+        realizedPnl: 0,
+        closedAt: null,
+        closedKhmerTimestamp: null,
+        notesKh: plan.storyKh || ''
+      };
+
+      STATE.permanentLedger.unshift(newRecord);
+      if (typeof savePermanentSignalLedger === 'function') savePermanentSignalLedger(STATE.permanentLedger);
+      if (typeof pushSignalToTelegramOnce === 'function') pushSignalToTelegramOnce(newRecord, 'NEW_SIGNAL');
+      return newRecord;
+    };
+  }
+
+  // Upgrade evaluatePermanentLedgerWithCandles so:
+  // - When entry is reached, it records entryHitTimeKh & keeps signal locked in LIVE AI SIGNAL (never vanishes)
+  // - If price runs far past entry without hitting entry (missed entry), mark MISSED_ENTRY (preserved in list, never overwritten by random replacement)
+  if (typeof evaluatePermanentLedgerWithCandles === 'function') {
+    window.evaluatePermanentLedgerWithCandles = function(symbolKey, closedCandles, livePrice) {
+      if (typeof STATE === 'undefined' || !Array.isArray(STATE.permanentLedger)) return;
+      if (!Array.isArray(closedCandles) || closedCandles.length === 0) return;
+
+      const latestCandle = closedCandles[closedCandles.length - 1];
+      const prevCandle = closedCandles.length > 1 ? closedCandles[closedCandles.length - 2] : latestCandle;
+      const cfg = (typeof SYMBOLS !== 'undefined' && SYMBOLS[symbolKey]) ? SYMBOLS[symbolKey] : { step: 0.01 };
+      const atr = typeof computeATR === 'function' ? computeATR(closedCandles, 14) : (cfg.step * 15);
+      const missThreshold = Math.max(atr * 1.4, Math.abs((STATE.permanentLedger[0]?.tp || 0) - (STATE.permanentLedger[0]?.entry || 0)) * 0.65, (cfg.step || 0.01) * 20);
+
+      let changed = false;
+
+      for (const sig of STATE.permanentLedger) {
+        if (!sig || sig.symbol !== symbolKey) continue;
+        if (['WIN', 'LOSS', 'BREAKEVEN', 'EXPIRED', 'MISSED_ENTRY'].includes(sig.outcome)) continue;
+
+        const cHigh = (livePrice !== null && livePrice !== undefined) ? Math.max(latestCandle.high, Number(livePrice)) : latestCandle.high;
+        const cLow = (livePrice !== null && livePrice !== undefined) ? Math.min(latestCandle.low, Number(livePrice)) : latestCandle.low;
+        const pxNow = (livePrice !== null && livePrice !== undefined) ? Number(livePrice) : latestCandle.close;
+
+        if (!sig.entryTriggered) {
+          const breachedSlBeforeEntry = (sig.dir === 'BUY' && cLow <= sig.sl) || (sig.dir === 'SELL' && cHigh >= sig.sl);
+          const ageHours = (Date.now() - (sig.createdTs || Date.now())) / 3600000;
+
+          // Check if price ran way past entry without ever filling entry
+          const ranPastBuyEntry = sig.dir === 'BUY' && pxNow > sig.entry + missThreshold && latestCandle.low > sig.entry;
+          const ranPastSellEntry = sig.dir === 'SELL' && pxNow < sig.entry - missThreshold && latestCandle.high < sig.entry;
+
+          if (breachedSlBeforeEntry || ageHours > 12) {
+            sig.outcome = 'EXPIRED';
+            sig.statusLabel = breachedSlBeforeEntry ? 'INVALIDATED (SL HIT BEFORE ENTRY)' : 'EXPIRED (12H)';
+            sig.closedAt = new Date().toLocaleString();
+            sig.closedKhmerTimestamp = auraFormatKhTime(Date.now());
+            changed = true;
+            continue;
+          }
+
+          if (ranPastBuyEntry || ranPastSellEntry) {
+            sig.outcome = 'MISSED_ENTRY';
+            sig.statusLabel = 'MISSED ENTRY (ផុត Entry — រក្សាទុកក្នុងបញ្ជី)';
+            sig.closedAt = new Date().toLocaleString();
+            sig.closedKhmerTimestamp = auraFormatKhTime(Date.now());
+            changed = true;
+            continue;
+          }
+
+          const crossed = typeof hasCrossedEntryDirectionally === 'function'
+            ? hasCrossedEntryDirectionally(sig.dir, sig.entry, prevCandle?.low, prevCandle?.high, latestCandle.low, latestCandle.high, livePrice)
+            : (sig.dir === 'BUY' ? cLow <= sig.entry : cHigh >= sig.entry);
+
+          if (crossed) {
+            const hitTs = Date.now();
+            const hitKh = auraFormatKhTime(hitTs);
+            sig.entryTriggered = true;
+            sig.entryTriggeredAt = new Date(hitTs).toLocaleString();
+            sig.entryHitTs = hitTs;
+            sig.entryHitTimeKh = hitKh;
+            sig.outcome = 'ACTIVE';
+            sig.statusLabel = `ACTIVE • ដល់ ENTRY ម៉ោង ${hitKh}`;
+            changed = true;
+            if (typeof showToast === 'function') {
+              showToast(`🎯 ${sig.auraId} (${sig.symbol} ${sig.dir}) ដល់ ENTRY @ ${sig.entry} • ${hitKh}`, 'emerald');
+            }
+            if (typeof playAlertBeep === 'function') playAlertBeep();
+          } else {
+            continue;
+          }
+        }
+
+        // Active signal stays locked & tracked until TP or SL is hit
+        const evalCandle = {
+          open: latestCandle.open,
+          high: cHigh,
+          low: cLow,
+          close: pxNow
+        };
+        const outcome = typeof resolveCandleTpSlOrder === 'function'
+          ? resolveCandleTpSlOrder(sig.dir, sig.entry, sig.sl, sig.tp, evalCandle)
+          : ((sig.dir === 'BUY' && cLow <= sig.sl) ? 'LOSS' : ((sig.dir === 'BUY' && cHigh >= sig.tp) ? 'WIN' : ((sig.dir === 'SELL' && cHigh >= sig.sl) ? 'LOSS' : ((sig.dir === 'SELL' && cLow <= sig.tp) ? 'WIN' : null))));
+
+        if (outcome === 'LOSS') {
+          const closeTs = Date.now();
+          sig.outcome = 'LOSS';
+          sig.realizedPct = -Math.abs(sig.slPct || (typeof computeMovePercent === 'function' ? computeMovePercent(sig.entry, sig.sl, sig.dir) : 0));
+          sig.statusLabel = `HIT SL (${sig.realizedPct.toFixed(2)}%) • រក្សាទុក`;
+          sig.closedAt = new Date(closeTs).toLocaleString();
+          sig.closedKhmerTimestamp = auraFormatKhTime(closeTs);
+          changed = true;
+          if (typeof pushSignalToTelegramOnce === 'function') pushSignalToTelegramOnce(sig, 'SL_HIT');
+          if (typeof playAlertBeep === 'function') playAlertBeep();
+        } else if (outcome === 'WIN') {
+          const closeTs = Date.now();
+          sig.outcome = 'WIN';
+          sig.realizedPct = Math.abs(sig.tpPct || (typeof computeMovePercent === 'function' ? computeMovePercent(sig.entry, sig.tp, sig.dir) : 0));
+          sig.statusLabel = `HIT TP (+${sig.realizedPct.toFixed(2)}%) • រក្សាទុក`;
+          sig.closedAt = new Date(closeTs).toLocaleString();
+          sig.closedKhmerTimestamp = auraFormatKhTime(closeTs);
+          changed = true;
+          if (typeof pushSignalToTelegramOnce === 'function') pushSignalToTelegramOnce(sig, 'TP_HIT');
+          if (typeof playAlertBeep === 'function') playAlertBeep();
+        }
+      }
+
+      if (changed) {
+        if (typeof savePermanentSignalLedger === 'function') savePermanentSignalLedger(STATE.permanentLedger);
+        if (typeof renderQualifiedSignalsGrids === 'function') renderQualifiedSignalsGrids();
+      }
+    };
+  }
+
+  // 3. Render LIVE AI SIGNAL with Entry Hit Timestamp, Lock Indicator, and Permanent Retention
+  window.renderAuraLiveSignalLockCards = function() {
+    if (typeof STATE === 'undefined') return;
+    const listEl = document.getElementById('liveAiPersistentList');
+    if (!listEl) return;
+
+    const ledger = Array.isArray(STATE.permanentLedger) ? STATE.permanentLedger : [];
+    const sorted = [...ledger].sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0));
+
+    if (sorted.length === 0) {
+      listEl.innerHTML = `
+        <div class="col-span-full text-center py-4 text-xs text-slate-400 font-khmer bg-aura-bg rounded-xl border border-aura-border">
+          មិនទាន់មាន Live AI Signal ទេ — ពេលមាន Signal ពិត វានឹង Lock និងបង្ហាញម៉ោងដែលដល់ Entry ព្រមទាំងរក្សាទុកមិនឱ្យបាត់ រហូតដល់ Hit SL/TP។
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = sorted.slice(0, 15).map(sig => {
+      const cfg = (typeof SYMBOLS !== 'undefined' && SYMBOLS[sig.symbol]) ? SYMBOLS[sig.symbol] : { decimals: 2 };
+      const d = cfg.decimals || 2;
+      const isBuy = sig.dir === 'BUY';
+      const createdKh = sig.khmerTimestamp || auraFormatKhTime(sig.createdTs || Date.now());
+      const hitKh = sig.entryHitTimeKh || (sig.entryTriggered ? (sig.entryTriggeredAt || createdKh) : 'មិនទាន់ដល់ Entry');
+
+      let badgeText = '⏳ រង់ចាំ ENTRY';
+      let badgeCls = 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+      if (sig.outcome === 'ACTIVE') {
+        badgeText = '⚡ ដល់ ENTRY ហើយ • កំពុងរត់';
+        badgeCls = 'bg-blue-500/25 text-blue-300 border-blue-400/50';
+      } else if (sig.outcome === 'WIN') {
+        badgeText = `✅ HIT TP (+${Math.abs(Number(sig.realizedPct || 0)).toFixed(2)}%)`;
+        badgeCls = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+      } else if (sig.outcome === 'LOSS') {
+        badgeText = `🛑 HIT SL (-${Math.abs(Number(sig.realizedPct || 0)).toFixed(2)}%)`;
+        badgeCls = 'bg-rose-500/20 text-rose-300 border-rose-500/40';
+      } else if (sig.outcome === 'MISSED_ENTRY') {
+        badgeText = '⚠️ ផុត ENTRY (MISSED)';
+        badgeCls = 'bg-slate-500/20 text-slate-300 border-slate-500/40';
+      } else if (sig.outcome === 'EXPIRED') {
+        badgeText = '⌛ ផុតកំណត់ / EXPIRED';
+        badgeCls = 'bg-slate-500/20 text-slate-400 border-slate-600/40';
+      }
+
+      return `
+        <div class="bg-aura-bg border ${sig.outcome === 'ACTIVE' ? 'border-blue-400/50' : 'border-aura-border'} rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">🔒 ${sig.auraId}</span>
+              <span class="text-xs font-extrabold text-white font-mono">${sig.symbol}</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${isBuy ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${sig.dir}</span>
+            </div>
+            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${badgeCls}">${badgeText}</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 text-[11px] font-mono bg-aura-card/80 rounded-lg p-2 border border-aura-border/60">
+            <div><span class="text-slate-400 block text-[9px]">ENTRY</span><span class="text-white font-bold">${Number(sig.entry).toFixed(d)}</span></div>
+            <div><span class="text-slate-400 block text-[9px]">SL</span><span class="text-rose-400 font-bold">${Number(sig.sl).toFixed(d)}</span></div>
+            <div><span class="text-slate-400 block text-[9px]">TP</span><span class="text-emerald-400 font-bold">${Number(sig.tp).toFixed(d)}</span></div>
+          </div>
+
+          <div class="text-[10.5px] font-khmer text-slate-300 bg-aura-card/50 rounded-lg px-2.5 py-1.5 border border-aura-border/50 space-y-0.5">
+            <div>🕒 <b>ចេញ Signal:</b> ${createdKh}</div>
+            <div>🎯 <b>ម៉ោងដល់ Entry:</b> <span class="${sig.entryTriggered ? 'text-emerald-300 font-bold' : 'text-amber-300'}">${hitKh}</span></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      if (typeof window.renderAuraLiveSignalLockCards === 'function') {
+        window.renderAuraLiveSignalLockCards();
+      }
+    }, 600);
+    setInterval(() => {
+      if (typeof window.renderAuraLiveSignalLockCards === 'function') {
+        window.renderAuraLiveSignalLockCards();
+      }
+    }, 4000);
+  });
+})();
+
+</script>
 </body>
 </html>

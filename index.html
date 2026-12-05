@@ -968,7 +968,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span id="mt5FeedWarningPill" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300">
-                SPOT XAUUSD ONLY (NO PAXG)
+                PAXG PROXY ≠ MT5 SPOT
               </span>
               <button onclick="openInstantAnalysisPlan()" class="text-amber-400 hover:underline font-bold">
                 Open Plan Setup →
@@ -1358,9 +1358,9 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="bg-aura-card border border-aura-border rounded-xl p-4">
-            <div class="text-[11px] text-slate-400 font-semibold uppercase">XAUUSD (Spot Gold)</div>
+            <div class="text-[11px] text-slate-400 font-semibold uppercase">PAXGUSDT (Gold Proxy)</div>
             <div id="overviewGoldPrice" class="text-2xl font-extrabold font-mono text-amber-400 mt-1">--</div>
-            <div id="overviewGoldSub" class="text-[11px] text-slate-400 mt-1">GTC MT5 / Spot Gold Feed</div>
+            <div id="overviewGoldSub" class="text-[11px] text-slate-400 mt-1">Binance PAXG/USDT Real Feed</div>
           </div>
           <div class="bg-aura-card border border-aura-border rounded-xl p-4">
             <div class="text-[11px] text-slate-400 font-semibold uppercase">Real Trade Win Rate</div>
@@ -1569,7 +1569,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-xl font-extrabold text-white">Market Watchlist & Real API Scanner</h2>
-            <p class="text-xs text-slate-400">Real-time prices from configured market feeds (100% Spot XAUUSD — Binance PAXGUSDT Disabled)</p>
+            <p class="text-xs text-slate-400">Real-time prices from configured market feeds (PAXGUSDT separated from Spot XAUUSD)</p>
           </div>
           <button onclick="refreshAllWatchlistPrices()" class="px-3 py-1.5 rounded-lg bg-aura-card hover:bg-aura-hover border border-aura-border text-xs font-bold text-amber-400">
             ↻ Refresh All Feeds
@@ -2333,7 +2333,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
     // 2. DATA SOURCE CONFIGURATION (MT5 PYTHON BRIDGE PRIMARY -> TWELVEDATA -> PROXY)
     // =========================================================================
     const API_CONFIG = {
-      mt5BridgeUrl: (typeof localStorage !== 'undefined' && localStorage.getItem('aura_mt5_bridge_url')) || 'http://127.0.0.1:8765', // GTC MT5 Python Bridge server
+      mt5BridgeUrl: 'http://127.0.0.1:8765', // GTC MT5 Python Bridge server
       twelveDataApiKey: '',
       fmpApiKey: '',
       fcsApiKey: '',
@@ -2345,7 +2345,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
     const SYMBOLS = {
       XAUUSD: {
         name: 'GTC MT5 • Spot XAU/USD (Live Broker / Spot Feed)',
-        binanceSymbol: null,
+        binanceSymbol: 'PAXGUSDT',
         twelveSymbol: 'XAU/USD',
         decimals: 2,
         step: 0.1,
@@ -2358,9 +2358,9 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         lastTimestamp: null,
         lastCandleTimestamp: null,
         isLive: false,
-        isProxy: false,
+        isProxy: true,
         isMt5Real: false,
-        sourceLabel: 'GTC MT5 Bridge / Spot XAUUSD'
+        sourceLabel: 'Waiting for MT5 Bridge or Market Feed...'
       },
       BTCUSD: {
         name: 'Bitcoin / USD (MT5 / Binance BTC/USDT Real)',
@@ -2866,7 +2866,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
       }
 
       // Priority 3: Binance Real OHLCV (BTCUSDT / PAXGUSDT fallback)
-      if (cfg.binanceSymbol && symbolKey !== 'XAUUSD') {
+      if (cfg.binanceSymbol) {
         const interval = TF_TO_BINANCE[tf] || '5m';
         const url = `https://api.binance.com/api/v3/klines?symbol=${cfg.binanceSymbol}&interval=${interval}&limit=180`;
         const res = await fetch(url, { cache: 'no-store' });
@@ -2909,10 +2909,10 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             cfg.spread = +cfg.typicalSpread.toFixed(d);
           }
           cfg.isLive = true;
-          cfg.isProxy = false;
+          cfg.isProxy = symbolKey === 'XAUUSD';
           cfg.lastTimestamp = Date.now();
           cfg.lastCandleTimestamp = candles[candles.length - 1].time;
-          cfg.sourceLabel = `Binance ${cfg.binanceSymbol}`;
+          cfg.sourceLabel = symbolKey === 'XAUUSD' ? 'Binance PAXGUSDT (Fallback Proxy — Run mt5_bridge.py for MT5 Spot)' : `Binance ${cfg.binanceSymbol}`;
         }
         return candles;
       }
@@ -3027,7 +3027,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         } else if (STATE.symbol === 'XAUUSD' && cfg.isProxy) {
           warnPill.classList.remove('hidden');
           warnPill.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300';
-          warnPill.textContent = 'CONNECT MT5 BRIDGE FOR SPOT XAUUSD';
+          warnPill.textContent = 'PAXG PROXY (RUN mt5_bridge.py FOR SPOT)';
         } else {
           warnPill.classList.add('hidden');
         }
@@ -3042,7 +3042,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             const mt5Res = await tryFetchFromMt5Bridge(k, '5m');
             if (mt5Res) return;
 
-            if (cfg.binanceSymbol && k !== 'XAUUSD') {
+            if (cfg.binanceSymbol && !(k === 'XAUUSD' && API_CONFIG.twelveDataApiKey)) {
               const r = await fetch(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${cfg.binanceSymbol}`, { cache: 'no-store' });
               if (r.ok) {
                 const j = await r.json();
@@ -4866,7 +4866,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       if (STATE.overlays.zones) {
         STATE.liquiditySweeps.forEach(sw => {
           const rel = sw.index - startIdx;
-          if (rel >= 0 && rel < visible.length && (p.index >= total - 6 || candleStep >= 11)) {
+          if (rel >= 0 && rel < visible.length) {
             const x = rel * candleStep + candleStep / 2;
             const y = priceToY(sw.price);
             ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
@@ -5009,7 +5009,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       if (STATE.overlays.smc) {
         STATE.smcMarkers.forEach(m => {
           const rel = m.index - startIdx;
-          if (rel >= 0 && rel < visible.length && (p.index >= total - 6 || candleStep >= 11)) {
+          if (rel >= 0 && rel < visible.length) {
             const x = rel * candleStep + candleStep / 2;
             const y = priceToY(m.price);
             const isBull = m.dir === 'BULL';
@@ -5025,7 +5025,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       if (STATE.overlays.patterns) {
         STATE.patterns.forEach(p => {
           const rel = p.index - startIdx;
-          if (rel >= 0 && rel < visible.length && (p.index >= total - 6 || candleStep >= 11)) {
+          if (rel >= 0 && rel < visible.length) {
             const c = visible[rel];
             const x = rel * candleStep + candleStep / 2;
             const isBuy = p.bias === 'BUY';
@@ -7135,7 +7135,6 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     showToast(`Backtest រួចរាល់: ${fullRes.trades} trades (BUY ${fullRes.buyTrades} / SELL ${fullRes.sellTrades})`, 'emerald');
   };
 
-  // 3. Clear Market Entry Guide Card in Khmer (WAIT / BUY NOW / SELL NOW, Entry, SL, TP, Risk %, Technical Reason)
   function ensureMarketEntryGuideCard() {
     if (document.getElementById('khmerMarketEntryGuideCard')) return;
     const deskSidebar = document.getElementById('auraDeskSidebar');
@@ -7147,189 +7146,78 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     guideCard.className = 'rounded-xl bg-gradient-to-br from-amber-500/12 via-aura-card to-blue-500/10 border border-amber-500/45 p-3.5 space-y-2.5 shadow-lg font-khmer';
     guideCard.innerHTML = `
       <div class="flex items-center justify-between gap-2 border-b border-aura-border/80 pb-2">
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs font-extrabold text-amber-300">🧭 ផ្ទាំងណែនាំចូលផ្សារ (ENTRY GUIDE)</span>
-        </div>
-        <span id="guideActionBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40">
-          WAIT
-        </span>
+        <div class="text-xs font-extrabold text-amber-300">🧭 ផ្ទាំងណែនាំចូលផ្សារ (ENTRY GUIDE)</div>
+        <span id="guideActionBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40">WAIT</span>
       </div>
-
       <div class="flex items-center justify-between gap-2">
-        <div id="guideActionHeadline" class="text-sm font-extrabold text-white">
-          ⏳ WAIT — រង់ចាំការបញ្ជាក់បន្ថែម
-        </div>
-        <div id="guideRiskPctBadge" class="text-[11px] font-mono font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded">
-          ហានិភ័យ (Risk): --%
-        </div>
+        <div id="guideActionHeadline" class="text-sm font-extrabold text-white">⏳ WAIT — រង់ចាំការបញ្ជាក់បន្ថែម</div>
+        <div id="guideRiskPctBadge" class="text-[11px] font-mono font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded">ហានិភ័យ: --%</div>
       </div>
-
       <div class="grid grid-cols-3 gap-1.5 text-center font-mono bg-aura-bg/95 border border-aura-border rounded-lg p-2">
-        <div>
-          <span class="text-[9px] text-slate-400 block">ENTRY</span>
-          <b id="guideEntryVal" class="text-xs font-extrabold text-white">--</b>
-        </div>
-        <div>
-          <span class="text-[9px] text-rose-400 block">STOP LOSS (SL)</span>
-          <b id="guideSlVal" class="text-xs font-extrabold text-rose-400">--</b>
-        </div>
-        <div>
-          <span class="text-[9px] text-emerald-400 block">TARGET (TP1)</span>
-          <b id="guideTpVal" class="text-xs font-extrabold text-emerald-400">--</b>
-        </div>
+        <div><span class="text-[9px] text-slate-400 block">ENTRY</span><b id="guideEntryVal" class="text-xs text-white">--</b></div>
+        <div><span class="text-[9px] text-rose-400 block">STOP LOSS</span><b id="guideSlVal" class="text-xs text-rose-400">--</b></div>
+        <div><span class="text-[9px] text-emerald-400 block">TARGET TP1</span><b id="guideTpVal" class="text-xs text-emerald-400">--</b></div>
       </div>
-
-      <div class="bg-aura-bg/85 border border-aura-border rounded-lg p-2.5 space-y-1">
-        <div class="text-[10px] font-bold text-amber-400">មូលហេតុបច្ចេកទេស (TECHNICAL REASON):</div>
-        <p id="guideReasonKh" class="text-[11.5px] text-slate-200 leading-relaxed">
-          កំពុងត្រួតពិនិត្យរចនាសម្ព័ន្ធទីផ្សារ (M15/M5/M1), Key Levels, Liquidity Sweep និងទៀនបិទបញ្ជាក់...
-        </p>
-      </div>
-
-      <div class="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-        <span id="guideLockStatus">🔒 Signal Lock: READY</span>
-        <span id="guideUpdatedTime">ម៉ោង: --</span>
+      <div id="guideReasonKh" class="text-[11px] text-slate-200 leading-relaxed bg-aura-bg/80 border border-aura-border rounded-lg p-2">
+        កំពុងវិភាគទៀនបិទ និងរចនាសម្ព័ន្ធទីផ្សារ...
       </div>
     `;
-
-    deskPlanCard.parentNode.insertBefore(guideCard, deskPlanCard);
+    deskPlanCard.parentElement.insertBefore(guideCard, deskPlanCard);
   }
 
-  function updateKhmerMarketEntryGuideCard() {
+  function updateMarketEntryGuideCard() {
     ensureMarketEntryGuideCard();
     const plan = STATE.tradePlan;
     const cfg = SYMBOLS[STATE.symbol] || SYMBOLS.XAUUSD;
     const d = cfg.decimals;
-
     const badgeEl = document.getElementById('guideActionBadge');
     const headEl = document.getElementById('guideActionHeadline');
     const riskEl = document.getElementById('guideRiskPctBadge');
-    const entryEl = document.getElementById('guideEntryVal');
+    const entEl = document.getElementById('guideEntryVal');
     const slEl = document.getElementById('guideSlVal');
     const tpEl = document.getElementById('guideTpVal');
-    const reasonEl = document.getElementById('guideReasonKh');
-    const lockEl = document.getElementById('guideLockStatus');
-    const timeEl = document.getElementById('guideUpdatedTime');
+    const rsnEl = document.getElementById('guideReasonKh');
+    if (!badgeEl || !headEl) return;
 
-    const activeSig = (STATE.permanentLedger || []).find(
-      s => s.symbol === STATE.symbol && (s.outcome === 'PENDING' || s.outcome === 'ACTIVE')
-    );
+    const valid = Boolean(plan && plan.isValidSignal && plan.entry !== null && plan.sl !== null && plan.tp !== null);
+    const stg = plan?.executionStage?.shortStage || 'WAIT';
 
-    if (lockEl) {
-      if (activeSig) {
-        lockEl.textContent = `🔒 កំពុងរត់ ${activeSig.auraId} (${activeSig.dir} • ${activeSig.outcome})`;
-        lockEl.className = 'text-amber-300 font-bold';
-      } else {
-        lockEl.textContent = '🔓 Signal Lock: ទំនេរ (រង់ចាំ Signal ថ្មី)';
-        lockEl.className = 'text-emerald-400 font-bold';
-      }
+    if (valid && plan.direction === 'BUY') {
+      const isNow = stg.includes('READY') || stg.includes('CONFIRMED');
+      badgeEl.textContent = isNow ? 'BUY NOW' : 'BUY SETUP';
+      badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/45';
+      headEl.textContent = isNow ? '🟢 BUY NOW — ចូលទិញបានតាមផែនការ' : '🟢 BUY SETUP — រង់ចាំតម្លៃចូលតំបន់ Entry';
+    } else if (valid && plan.direction === 'SELL') {
+      const isNow = stg.includes('READY') || stg.includes('CONFIRMED');
+      badgeEl.textContent = isNow ? 'SELL NOW' : 'SELL SETUP';
+      badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-rose-500/20 text-rose-300 border border-rose-500/45';
+      headEl.textContent = isNow ? '🔴 SELL NOW — ចូលលក់បានតាមផែនការ' : '🔴 SELL SETUP — រង់ចាំតម្លៃចូលតំបន់ Entry';
+    } else {
+      badgeEl.textContent = 'WAIT';
+      badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/45';
+      headEl.textContent = '⏳ WAIT — កុំទាន់ចូលផ្សារ រង់ចាំការបញ្ជាក់';
     }
 
-    if (timeEl) {
-      timeEl.textContent = formatKhmerTime(Date.now());
-    }
-
-    const isValid = Boolean(plan && plan.isValidSignal && plan.entry !== null && plan.sl !== null && plan.tp !== null);
-    const curPx = cfg.price !== null ? cfg.price : (plan?.entry || 0);
-    const avgAtr = plan?.atr14 || cfg.step * 5;
-    const nearEntryNow = isValid && Math.abs(curPx - plan.entry) <= Math.max(avgAtr * 0.75, cfg.step * 4);
-
-    let decisionCode = 'WAIT';
-    let headlineKh = '⏳ WAIT — មិនទាន់គួរចូលផ្សារទេ';
-    let badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40';
-
-    if (isValid && plan.direction === 'BUY' && nearEntryNow) {
-      decisionCode = 'BUY NOW';
-      headlineKh = '🟢 BUY NOW — អាចពិចារណាចូលទិញបាន';
-      badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-emerald-500/25 text-emerald-300 border border-emerald-400/60';
-    } else if (isValid && plan.direction === 'SELL' && nearEntryNow) {
-      decisionCode = 'SELL NOW';
-      headlineKh = '🔴 SELL NOW — អាចពិចារណាចូលលក់បាន';
-      badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-rose-500/25 text-rose-300 border border-rose-400/60';
-    } else if (isValid && plan.direction) {
-      decisionCode = `WAIT ${plan.direction}`;
-      headlineKh = `⏳ WAIT (${plan.direction}) — រង់ចាំតម្លៃមកដល់ Entry Zone`;
-      badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-blue-500/20 text-blue-300 border border-blue-400/50';
-    }
-
-    if (badgeEl) {
-      badgeEl.textContent = decisionCode;
-      badgeEl.className = badgeCls;
-    }
-    if (headEl) headEl.textContent = headlineKh;
-
-    const accRiskPct = parseFloat(document.getElementById('calcRiskPct')?.value) || 2;
-    const moveRiskPct = (plan && plan.slPct) ? Number(plan.slPct).toFixed(2) : '--';
-    if (riskEl) {
-      riskEl.textContent = `ហានិភ័យ (Risk): ${accRiskPct}% (SL ~${moveRiskPct}%)`;
-    }
-
-    if (entryEl) entryEl.textContent = (plan && plan.entry !== null) ? Number(plan.entry).toFixed(d) : '--';
-    if (slEl) slEl.textContent = (plan && plan.sl !== null) ? Number(plan.sl).toFixed(d) : '--';
-    if (tpEl) tpEl.textContent = (plan && plan.tp !== null) ? Number(plan.tp).toFixed(d) : '--';
-
-    if (reasonEl) {
-      const m15Txt = STATE.m15DirectionBrain?.summaryKh || 'កំពុងពិនិត្យ M15';
-      const m5Txt = STATE.m5EntryBrain?.summaryKh || 'កំពុងពិនិត្យ M5';
-      const m1Txt = STATE.m1PrecisionBrain?.summaryKh || 'កំពុងពិនិត្យ M1';
-      const scoreVal = plan?.confluenceScore100 ?? 0;
-      const baseNote = plan?.predictiveScenarioKh || plan?.storyKh || 'កំពុងវិភាគទៀនបិទ និងតំបន់សំខាន់។';
-      reasonEl.innerHTML = `<b>ពិន្ទុបច្ចេកទេស: ${scoreVal}/100</b> • ${baseNote}<br/><span class="text-[10.5px] text-slate-400 font-mono">${m15Txt} | ${m5Txt} | ${m1Txt}</span>`;
-    }
+    const showLv = Boolean(plan && plan.entry !== null && plan.sl !== null && plan.tp !== null && plan.candidateDirection !== 'WAIT');
+    if (entEl) entEl.textContent = showLv ? Number(plan.entry).toFixed(d) : '--';
+    if (slEl) slEl.textContent = showLv ? Number(plan.sl).toFixed(d) : '--';
+    if (tpEl) tpEl.textContent = showLv ? Number(plan.tp).toFixed(d) : '--';
+    if (riskEl) riskEl.textContent = showLv ? `ហានិភ័យ (SL): -${Number(plan.slPct || 0).toFixed(2)}% | TP: +${Number(plan.tpPct || 0).toFixed(2)}%` : 'ហានិភ័យ: --%';
+    if (rsnEl) rsnEl.textContent = plan?.storyKh || plan?.predictiveScenarioKh || 'កំពុងរង់ចាំទៀនបិទបញ្ជាក់។';
   }
 
-  if (typeof updateDeskUI === 'function') {
-    const _prevUpdateDeskV4 = updateDeskUI;
-    updateDeskUI = function() {
-      _prevUpdateDeskV4();
-      updateKhmerMarketEntryGuideCard();
-    };
-  }
-
-  if (typeof buildImmutableSignalCardHtml === 'function') {
-    const _prevCardBuilder = buildImmutableSignalCardHtml;
-    buildImmutableSignalCardHtml = function(sig) {
-      const rawCard = _prevCardBuilder(sig);
-      const khTime = sig.khmerTimestamp || formatKhmerTime(sig.createdTs || Date.now());
-      return rawCard.replace(
-        '<span>${sig.createdAt}</span>'.replace('${sig.createdAt}', sig.createdAt || ''),
-        `<span>🕒 ${khTime}</span>`
-      );
-    };
-  }
-
-  async function runContinuousBackgroundEngine() {
-    try {
-      if (typeof refreshCurrentMarketData === 'function') {
-        await refreshCurrentMarketData();
-      }
-      if (typeof refreshAllWatchlistPrices === 'function') {
-        await refreshAllWatchlistPrices();
-      }
-      updateKhmerMarketEntryGuideCard();
-    } catch (e) {}
-  }
+  const _origUpdateDeskV4 = updateDeskUI;
+  updateDeskUI = function() {
+    _origUpdateDeskV4();
+    updateMarketEntryGuideCard();
+  };
 
   window.addEventListener('DOMContentLoaded', () => {
-    ensureMarketEntryGuideCard();
-    updateKhmerMarketEntryGuideCard();
-
-    for (const sig of (STATE.permanentLedger || [])) {
-      if (sig && (sig.outcome === 'PENDING' || sig.outcome === 'ACTIVE')) {
-        pushSignalToTelegramOnce(sig, 'NEW_SIGNAL');
-      }
-    }
-
-    setInterval(runContinuousBackgroundEngine, AURA_V4_CFG.bgScanMs);
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      runContinuousBackgroundEngine();
-    }
+    updateMarketEntryGuideCard();
   });
 })();
 </script>
+
 
 </body>
 </html>

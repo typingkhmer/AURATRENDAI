@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
@@ -969,7 +968,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span id="mt5FeedWarningPill" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300">
-                PAXG PROXY ≠ MT5 SPOT
+                SPOT XAUUSD ONLY (NO PAXG)
               </span>
               <button onclick="openInstantAnalysisPlan()" class="text-amber-400 hover:underline font-bold">
                 Open Plan Setup →
@@ -1359,9 +1358,9 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="bg-aura-card border border-aura-border rounded-xl p-4">
-            <div class="text-[11px] text-slate-400 font-semibold uppercase">PAXGUSDT (Gold Proxy)</div>
+            <div class="text-[11px] text-slate-400 font-semibold uppercase">XAUUSD (Spot Gold)</div>
             <div id="overviewGoldPrice" class="text-2xl font-extrabold font-mono text-amber-400 mt-1">--</div>
-            <div id="overviewGoldSub" class="text-[11px] text-slate-400 mt-1">Binance PAXG/USDT Real Feed</div>
+            <div id="overviewGoldSub" class="text-[11px] text-slate-400 mt-1">GTC MT5 / Spot Gold Feed</div>
           </div>
           <div class="bg-aura-card border border-aura-border rounded-xl p-4">
             <div class="text-[11px] text-slate-400 font-semibold uppercase">Real Trade Win Rate</div>
@@ -1570,7 +1569,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-xl font-extrabold text-white">Market Watchlist & Real API Scanner</h2>
-            <p class="text-xs text-slate-400">Real-time prices from configured market feeds (PAXGUSDT separated from Spot XAUUSD)</p>
+            <p class="text-xs text-slate-400">Real-time prices from configured market feeds (100% Spot XAUUSD — Binance PAXGUSDT Disabled)</p>
           </div>
           <button onclick="refreshAllWatchlistPrices()" class="px-3 py-1.5 rounded-lg bg-aura-card hover:bg-aura-hover border border-aura-border text-xs font-bold text-amber-400">
             ↻ Refresh All Feeds
@@ -2334,7 +2333,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
     // 2. DATA SOURCE CONFIGURATION (MT5 PYTHON BRIDGE PRIMARY -> TWELVEDATA -> PROXY)
     // =========================================================================
     const API_CONFIG = {
-      mt5BridgeUrl: 'http://127.0.0.1:8765', // GTC MT5 Python Bridge server
+      mt5BridgeUrl: (typeof localStorage !== 'undefined' && localStorage.getItem('aura_mt5_bridge_url')) || 'http://127.0.0.1:8765', // GTC MT5 Python Bridge server
       twelveDataApiKey: '',
       fmpApiKey: '',
       fcsApiKey: '',
@@ -2346,7 +2345,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
     const SYMBOLS = {
       XAUUSD: {
         name: 'GTC MT5 • Spot XAU/USD (Live Broker / Spot Feed)',
-        binanceSymbol: 'PAXGUSDT',
+        binanceSymbol: null,
         twelveSymbol: 'XAU/USD',
         decimals: 2,
         step: 0.1,
@@ -2359,9 +2358,9 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         lastTimestamp: null,
         lastCandleTimestamp: null,
         isLive: false,
-        isProxy: true,
+        isProxy: false,
         isMt5Real: false,
-        sourceLabel: 'Waiting for MT5 Bridge or Market Feed...'
+        sourceLabel: 'GTC MT5 Bridge / Spot XAUUSD'
       },
       BTCUSD: {
         name: 'Bitcoin / USD (MT5 / Binance BTC/USDT Real)',
@@ -2867,7 +2866,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
       }
 
       // Priority 3: Binance Real OHLCV (BTCUSDT / PAXGUSDT fallback)
-      if (cfg.binanceSymbol) {
+      if (cfg.binanceSymbol && symbolKey !== 'XAUUSD') {
         const interval = TF_TO_BINANCE[tf] || '5m';
         const url = `https://api.binance.com/api/v3/klines?symbol=${cfg.binanceSymbol}&interval=${interval}&limit=180`;
         const res = await fetch(url, { cache: 'no-store' });
@@ -2910,10 +2909,10 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             cfg.spread = +cfg.typicalSpread.toFixed(d);
           }
           cfg.isLive = true;
-          cfg.isProxy = symbolKey === 'XAUUSD';
+          cfg.isProxy = false;
           cfg.lastTimestamp = Date.now();
           cfg.lastCandleTimestamp = candles[candles.length - 1].time;
-          cfg.sourceLabel = symbolKey === 'XAUUSD' ? 'Binance PAXGUSDT (Fallback Proxy — Run mt5_bridge.py for MT5 Spot)' : `Binance ${cfg.binanceSymbol}`;
+          cfg.sourceLabel = `Binance ${cfg.binanceSymbol}`;
         }
         return candles;
       }
@@ -3028,7 +3027,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         } else if (STATE.symbol === 'XAUUSD' && cfg.isProxy) {
           warnPill.classList.remove('hidden');
           warnPill.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300';
-          warnPill.textContent = 'PAXG PROXY (RUN mt5_bridge.py FOR SPOT)';
+          warnPill.textContent = 'CONNECT MT5 BRIDGE FOR SPOT XAUUSD';
         } else {
           warnPill.classList.add('hidden');
         }
@@ -3043,7 +3042,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             const mt5Res = await tryFetchFromMt5Bridge(k, '5m');
             if (mt5Res) return;
 
-            if (cfg.binanceSymbol && !(k === 'XAUUSD' && API_CONFIG.twelveDataApiKey)) {
+            if (cfg.binanceSymbol && k !== 'XAUUSD') {
               const r = await fetch(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${cfg.binanceSymbol}`, { cache: 'no-store' });
               if (r.ok) {
                 const j = await r.json();
@@ -4867,7 +4866,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       if (STATE.overlays.zones) {
         STATE.liquiditySweeps.forEach(sw => {
           const rel = sw.index - startIdx;
-          if (rel >= 0 && rel < visible.length) {
+          if (rel >= 0 && rel < visible.length && (p.index >= total - 6 || candleStep >= 11)) {
             const x = rel * candleStep + candleStep / 2;
             const y = priceToY(sw.price);
             ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
@@ -5010,7 +5009,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       if (STATE.overlays.smc) {
         STATE.smcMarkers.forEach(m => {
           const rel = m.index - startIdx;
-          if (rel >= 0 && rel < visible.length) {
+          if (rel >= 0 && rel < visible.length && (p.index >= total - 6 || candleStep >= 11)) {
             const x = rel * candleStep + candleStep / 2;
             const y = priceToY(m.price);
             const isBull = m.dir === 'BULL';
@@ -5026,7 +5025,7 @@ Reason: ${plan?.predictiveScenarioKh || 'Waiting for M15+M5 confirmation'}`;
       if (STATE.overlays.patterns) {
         STATE.patterns.forEach(p => {
           const rel = p.index - startIdx;
-          if (rel >= 0 && rel < visible.length) {
+          if (rel >= 0 && rel < visible.length && (p.index >= total - 6 || candleStep >= 11)) {
             const c = visible[rel];
             const x = rel * candleStep + candleStep / 2;
             const isBuy = p.bias === 'BUY';

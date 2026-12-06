@@ -11,9 +11,6 @@ const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "";
 const TELEGRAM_MIN_SCORE = Number(process.env.TELEGRAM_MIN_SCORE || 72);
 
-const MT5_BRIDGE_URL = (process.env.MT5_BRIDGE_URL || "").replace(/\/+$/, "");
-const MT5_BRIDGE_TIMEOUT_MS = Number(process.env.MT5_BRIDGE_TIMEOUT_MS || 4500);
-
 const API_CONFIG = {
   twelveDataApiKey: process.env.TWELVE_DATA_API_KEY || "",
   allowPaxgFallback: process.env.ALLOW_PAXG_FALLBACK === "true",
@@ -57,27 +54,6 @@ let recentTvAlerts = readJsonArray(ALERTS_FILE);
 let signalLedger = readJsonArray(LEDGER_FILE);
 let lastGoodSpotGold = null;
 
-async function fetchWithTimeout(url, timeoutMs = MT5_BRIDGE_TIMEOUT_MS) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { cache: "no-store", signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function fetchMt5BridgeJson(pathnameWithQuery) {
-  if (!MT5_BRIDGE_URL) return null;
-  const url = `${MT5_BRIDGE_URL}${pathnameWithQuery}`;
-  const res = await fetchWithTimeout(url, MT5_BRIDGE_TIMEOUT_MS);
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`MT5 bridge ${pathnameWithQuery} failed (${res.status}): ${errText}`);
-  }
-  return await res.json();
-}
-
 function getSessionInfo(date = new Date()) {
   const utcHour = date.getUTCHours();
   if (utcHour >= 12 && utcHour < 17) {
@@ -120,7 +96,7 @@ function computeSignalQuality(payload) {
     score += 20;
     reasons.push(`SMC/PA (${event})`);
   }
-  if (["1H", "4H", "H1", "H4", "60", "240"].includes(tf)) {
+  if (["1H", "4H", "60", "240"].includes(tf)) {
     score += 10;
     reasons.push(`HTF Confluence (${tf})`);
   }
@@ -200,6 +176,9 @@ async function sendTelegramMessage(text) {
   }
 }
 
+/**
+ * Single Unified Telegram Dispatcher (Prevents duplicate alerts across restarts)
+ */
 async function dispatchTelegramAlertOnce(item, livePrice = null) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return false;
   if (item.telegramNotifiedAt) return false;
@@ -248,34 +227,9 @@ app.get("/api/spot-gold", async (req, res) => {
   const brokerOffset = Number(process.env.BROKER_GOLD_OFFSET || 0);
 
   try {
-    // 1. Dedicated MT5 Bridge if configured
-    if (MT5_BRIDGE_URL) {
-      const m = await fetchMt5BridgeJson("/api/market?symbol=XAUUSD&timeframe=M1&limit=60&closed_only=true");
-      const rawPrice = Number(m?.tickPrice ?? m?.closedPrice ?? m?.price);
-      if (Number.isFinite(rawPrice) && rawPrice > 100) {
-        const payload = {
-          ok: true,
-          symbol: "XAUUSD",
-          brokerSymbol: m.symbol || "XAUUSD",
-          isSpotDirect: true,
-          source: "MT5_LIVE Bridge",
-          lastClosedCandleTime: m.lastClosedCandleTime || null,
-          price: +(rawPrice + brokerOffset).toFixed(2),
-          closedPrice: m.closedPrice != null ? +(Number(m.closedPrice) + brokerOffset).toFixed(2) : null,
-          bid: m.bid != null ? +(Number(m.bid) + brokerOffset).toFixed(2) : null,
-          ask: m.ask != null ? +(Number(m.ask) + brokerOffset).toFixed(2) : null,
-          spread: m.spreadPoints ?? null,
-          brokerOffset,
-          updatedAt: new Date().toISOString(),
-        };
-        lastGoodSpotGold = payload;
-        return res.json(payload);
-      }
-    }
-
-    // 2. Custom Direct Spot Feed URL
+    // 1. Custom Direct Spot Feed (e.g., MT5 Bridge / Institutional Feed)
     if (process.env.SPOT_GOLD_FEED_URL) {
-      const r = await fetchWithTimeout(process.env.SPOT_GOLD_FEED_URL);
+      const r = await fetch(process.env.SPOT_GOLD_FEED_URL, { cache: "no-store" });
       if (r.ok) {
         const j = await r.json();
         const rawPrice = Number(j.price ?? j.mid ?? j.bid ?? j.xauusd ?? j.close);
@@ -298,10 +252,10 @@ app.get("/api/spot-gold", async (req, res) => {
       }
     }
 
-    // 3. Twelve Data Real Spot XAU/USD
+    // 2. Twelve Data Real Spot XAU/USD
     if (API_CONFIG.twelveDataApiKey) {
       const url = `https://api.twelvedata.com/price?symbol=${encodeURIComponent("XAU/USD")}&apikey=${encodeURIComponent(API_CONFIG.twelveDataApiKey)}`;
-      const r = await fetchWithTimeout(url);
+      const r = await fetch(url, { cache: "no-store" });
       if (r.ok) {
         const j = await r.json();
         const rawPrice = Number(j.price);
@@ -321,9 +275,9 @@ app.get("/api/spot-gold", async (req, res) => {
       }
     }
 
-    // 4. Optional PAXGUSDT fallback ONLY if explicitly enabled via env
+    // 3. Optional PAXGUSDT fallback ONLY if explicitly enabled via env
     if (API_CONFIG.allowPaxgFallback) {
-      const bRes = await fetchWithTimeout("https://api.binance.com/api/v3/ticker/price?symbol=PAXGUSDT");
+      const bRes = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=PAXGUSDT", { cache: "no-store" });
       if (bRes.ok) {
         const bJson = await bRes.json();
         const paxgPrice = Number(bJson.price);
@@ -341,7 +295,7 @@ app.get("/api/spot-gold", async (req, res) => {
       }
     }
 
-    throw new Error("Real XAU/USD spot feed unavailable (set MT5_BRIDGE_URL, SPOT_GOLD_FEED_URL, or TWELVE_DATA_API_KEY)");
+    throw new Error("Real XAU/USD spot feed unavailable (set TWELVE_DATA_API_KEY or SPOT_GOLD_FEED_URL)");
   } catch (err) {
     if (lastGoodSpotGold) {
       return res.json({
@@ -354,74 +308,9 @@ app.get("/api/spot-gold", async (req, res) => {
   }
 });
 
-// =========================================================================
-// UNIFIED MARKET & MTF ENDPOINTS (CONNECTS FRONTEND TO MT5 BRIDGE)
-// =========================================================================
-app.get("/api/market", async (req, res) => {
-  const symbol = String(req.query.symbol || "XAUUSD").toUpperCase();
-  const timeframe = String(req.query.timeframe || req.query.interval || "H1");
-  const limit = Number(req.query.limit || 200);
-  const closedOnly = String(req.query.closed_only ?? "true") !== "false";
-
-  if (!MT5_BRIDGE_URL) {
-    return res.status(503).json({
-      ok: false,
-      error: "MT5_BRIDGE_URL is not configured on backend server",
-    });
-  }
-
-  try {
-    const query = `/api/market?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}&limit=${encodeURIComponent(limit)}&closed_only=${closedOnly}`;
-    const data = await fetchMt5BridgeJson(query);
-    return res.json(data);
-  } catch (err) {
-    return res.status(502).json({
-      ok: false,
-      error: err.message,
-      mt5BridgeConfigured: true,
-    });
-  }
-});
-
-app.get("/api/mtf", async (req, res) => {
-  const symbol = String(req.query.symbol || "XAUUSD").toUpperCase();
-  const timeframes = String(req.query.timeframes || "M15,H1,H4");
-  const limit = Number(req.query.limit || 150);
-
-  if (!MT5_BRIDGE_URL) {
-    return res.status(503).json({
-      ok: false,
-      error: "MT5_BRIDGE_URL is not configured on backend server",
-    });
-  }
-
-  try {
-    const query = `/api/mtf?symbol=${encodeURIComponent(symbol)}&timeframes=${encodeURIComponent(timeframes)}&limit=${encodeURIComponent(limit)}`;
-    const data = await fetchMt5BridgeJson(query);
-    return res.json(data);
-  } catch (err) {
-    return res.status(502).json({
-      ok: false,
-      error: err.message,
-      mt5BridgeConfigured: true,
-    });
-  }
-});
-
-app.get("/health", async (req, res) => {
-  let mt5Bridge = null;
-  if (MT5_BRIDGE_URL) {
-    try {
-      mt5Bridge = await fetchMt5BridgeJson("/health");
-    } catch (err) {
-      mt5Bridge = { ok: false, error: err.message };
-    }
-  }
-
+app.get("/health", (req, res) => {
   res.json({
     ok: true,
-    mt5BridgeConfigured: Boolean(MT5_BRIDGE_URL),
-    mt5Bridge,
     alertsStored: recentTvAlerts.length,
     ledgerSignalsStored: signalLedger.length,
     telegramConfigured: Boolean(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID),
@@ -574,6 +463,7 @@ app.post("/api/signals", async (req, res) => {
     signalLedger.unshift({ ...rec, syncedAt: new Date().toISOString() });
     if (signalLedger.length > MAX_LEDGER) signalLedger.pop();
 
+    // Forward newly confirmed M1/M5/M15 signal to Telegram once
     await dispatchTelegramAlertOnce(
       {
         symbol: rec.symbol,
@@ -663,5 +553,5 @@ app.get("/api/stats", (req, res) => {
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-  console.log(`AURA TV Webhook, Spot Gold & Ledger Server v2.1 listening on port ${PORT}`);
+  console.log(`AURA TV Webhook, Spot Gold & Ledger Server v2 listening on port ${PORT}`);
 });

@@ -665,4 +665,3 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`AURA TV Webhook, Spot Gold & Ledger Server v2.1 listening on port ${PORT}`);
 });
-Analyzing

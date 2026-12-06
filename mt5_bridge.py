@@ -480,4 +480,3 @@ def api_mtf(
 if __name__ == "__main__":
     logger.info("Starting AURA TREND AI MT5 Bridge on %s:%s", BRIDGE_HOST, BRIDGE_PORT)
     uvicorn.run("mt5_bridge:app", host=BRIDGE_HOST, port=BRIDGE_PORT, reload=False)
-Analyzing

@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
@@ -1275,6 +1274,101 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
               </div>
               <div id="deskNewsBlackoutNote" class="text-[10.5px] text-slate-300 bg-aura-bg/80 border border-aura-border rounded p-1.5 leading-snug">
                 កំពុងត្រួតពិនិត្យ Broker Timezone, Data Freshness, Liquidity Pools និង News Blackout...
+              </div>
+            </div>
+
+            
+            <!-- AURA TECHNICAL ANALYSIS & MULTI-TIMEFRAME INDICATORS PANEL -->
+            <div id="auraTechnicalAnalysisCard" class="rounded-xl bg-aura-card border border-amber-500/35 p-3 space-y-2.5 shadow-lg">
+              <div class="flex items-center justify-between gap-2 border-b border-aura-border pb-1.5">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">TECHNICAL ANALYSIS</span>
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-mono font-bold">LIVE DATA</span>
+                </div>
+                <span id="taHeaderMeta" class="text-[10px] font-mono text-slate-400">XAUUSD • Closed Candle Analysis • 5m</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-1.5 font-mono">
+                <div class="bg-aura-bg border border-aura-border rounded-lg p-2">
+                  <div class="text-[9px] text-slate-400 uppercase">RSI (14) • WILDER</div>
+                  <div id="taRsiValue" class="text-sm font-extrabold text-white mt-0.5">--</div>
+                  <div id="taRsiStatus" class="text-[9.5px] text-slate-400 font-khmer truncate">Neutral / Overbought / Oversold</div>
+                </div>
+                <div class="bg-aura-bg border border-aura-border rounded-lg p-2">
+                  <div class="text-[9px] text-slate-400 uppercase">MACD (12,26,9)</div>
+                  <div id="taMacdValue" class="text-sm font-extrabold text-white mt-0.5">--</div>
+                  <div id="taMacdSub" class="text-[9.5px] text-slate-400 truncate">MACD / Signal / Hist</div>
+                </div>
+                <div class="bg-aura-bg border border-aura-border rounded-lg p-2">
+                  <div class="text-[9px] text-slate-400 uppercase">EMA (20 / 50)</div>
+                  <div id="taEmaValue" class="text-sm font-extrabold text-white mt-0.5">--</div>
+                  <div id="taEmaTrend" class="text-[9.5px] text-slate-400 truncate">Bullish / Bearish Alignment</div>
+                </div>
+                <div class="bg-aura-bg border border-aura-border rounded-lg p-2">
+                  <div class="text-[9px] text-slate-400 uppercase">ATR (14) • WILDER</div>
+                  <div id="taAtrValue" class="text-sm font-extrabold text-white mt-0.5">--</div>
+                  <div id="taAtrSub" class="text-[9.5px] text-slate-400 truncate">Volatility / SL Buffer</div>
+                </div>
+              </div>
+
+              <div class="bg-aura-bg/95 border border-aura-border rounded-lg p-2 space-y-1.5">
+                <div class="flex items-center justify-between text-[10px] font-mono">
+                  <span class="text-amber-400 font-bold">MULTI-TIMEFRAME INDICATORS</span>
+                  <span id="taMtfClosedBadge" class="text-slate-400">CLOSED CANDLES</span>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse font-mono text-[10px]">
+                    <thead>
+                      <tr class="border-b border-aura-border text-slate-400">
+                        <th class="py-1 pr-1.5">Indicator</th>
+                        <th class="py-1 px-1 text-center">M5</th>
+                        <th class="py-1 px-1 text-center">M15</th>
+                        <th class="py-1 px-1 text-center">H1</th>
+                        <th class="py-1 pl-1 text-center">H4</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-aura-border/60">
+                      <tr>
+                        <td class="py-1 pr-1.5 text-slate-300 font-semibold">RSI</td>
+                        <td id="taMtfRsi5m" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfRsi15m" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfRsi1h" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfRsi4h" class="py-1 pl-1 text-center text-slate-300">--</td>
+                      </tr>
+                      <tr>
+                        <td class="py-1 pr-1.5 text-slate-300 font-semibold">MACD</td>
+                        <td id="taMtfMacd5m" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfMacd15m" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfMacd1h" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfMacd4h" class="py-1 pl-1 text-center text-slate-300">--</td>
+                      </tr>
+                      <tr>
+                        <td class="py-1 pr-1.5 text-slate-300 font-semibold">EMA Trend</td>
+                        <td id="taMtfEma5m" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfEma15m" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfEma1h" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfEma4h" class="py-1 pl-1 text-center text-slate-300">--</td>
+                      </tr>
+                      <tr>
+                        <td class="py-1 pr-1.5 text-slate-300 font-semibold">ATR</td>
+                        <td id="taMtfAtr5m" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfAtr15m" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfAtr1h" class="py-1 px-1 text-center text-slate-300">--</td>
+                        <td id="taMtfAtr4h" class="py-1 pl-1 text-center text-slate-300">--</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="bg-aura-bg border border-amber-500/25 rounded-lg p-2 space-y-1">
+                <div class="text-[9.5px] font-mono font-bold text-amber-400 uppercase">TECHNICAL SUMMARY</div>
+                <div id="taSummaryKh" class="text-[11px] text-slate-200 font-khmer leading-snug">
+                  មិនទាន់មានទិន្នន័យគ្រប់គ្រាន់សម្រាប់បង្ហាញទិសដៅ។
+                </div>
+                <div id="taSummaryBadge" class="inline-block px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  WAIT FOR CONFIRMATION
+                </div>
               </div>
             </div>
 
@@ -2763,11 +2857,17 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         clearTimeout(timeoutId);
         if (!res.ok) return null;
         const data = await res.json();
-        if (!data || !data.ok || !Array.isArray(data.candles) || data.candles.length < 25) return null;
+        let rawCandles = null;
+        if (Array.isArray(data?.candles)) {
+          rawCandles = data.candles;
+        } else if (data?.candles && typeof data.candles === 'object') {
+          rawCandles = data.candles[tf] || data.candles[tf.toUpperCase()] || data.candles[tf.toLowerCase()] || null;
+        }
+        if (!data || (data.ok === false && !rawCandles) || !Array.isArray(rawCandles) || rawCandles.length < 25) return null;
 
         const cfg = SYMBOLS[symbolKey];
         const d = cfg.decimals;
-        const candles = data.candles.map((c, idx) => ({
+        const candles = rawCandles.map((c, idx) => ({
           index: idx,
           time: Number(c.time) * (Number(c.time) < 1e12 ? 1000 : 1),
           closeTime: (Number(c.time) * (Number(c.time) < 1e12 ? 1000 : 1)) + (TF_INTERVAL_MS[tf] || 300000),
@@ -2775,14 +2875,18 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
           high: +parseFloat(c.high).toFixed(d),
           low: +parseFloat(c.low).toFixed(d),
           close: +parseFloat(c.close).toFixed(d),
-          volume: +(parseFloat(c.volume || c.tick_volume) || 0)
+          volume: +(parseFloat(c.volume || c.tick_volume || c.real_volume) || 0),
+          isClosed: typeof c.isClosed === 'boolean' ? c.isClosed : true
         }));
 
-        if (data.tick && data.tick.bid > 0 && data.tick.ask > 0) {
-          cfg.bid = +parseFloat(data.tick.bid).toFixed(d);
-          cfg.ask = +parseFloat(data.tick.ask).toFixed(d);
+        const rawBid = data?.tick?.bid ?? data?.bid;
+        const rawAsk = data?.tick?.ask ?? data?.ask;
+        if (rawBid > 0 && rawAsk > 0) {
+          cfg.bid = +parseFloat(rawBid).toFixed(d);
+          cfg.ask = +parseFloat(rawAsk).toFixed(d);
           cfg.spread = +(cfg.ask - cfg.bid).toFixed(d);
           cfg.price = +((cfg.bid + cfg.ask) / 2).toFixed(d);
+          cfg.hasRealBidAsk = true;
         } else {
           const lastC = candles[candles.length - 1].close;
           cfg.price = lastC;
@@ -3197,7 +3301,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
     }
 
     function computeATR(candles, period = 14) {
-      if (!candles || candles.length < period + 1) return getAverageCandleRange(candles);
+      if (!candles || candles.length < 2) return getAverageCandleRange(candles);
       const trs = [];
       for (let i = 1; i < candles.length; i++) {
         const c = candles[i];
@@ -3205,8 +3309,15 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         const tr = Math.max(c.high - c.low, Math.abs(c.high - prevClose), Math.abs(c.low - prevClose));
         trs.push(tr);
       }
-      const recent = trs.slice(-period);
-      return recent.reduce((a, b) => a + b, 0) / recent.length;
+      if (trs.length < period) {
+        return trs.reduce((a, b) => a + b, 0) / trs.length;
+      }
+      // Wilder's Smoothed ATR
+      let atr = trs.slice(0, period).reduce((a, b) => a + b, 0) / period;
+      for (let i = period; i < trs.length; i++) {
+        atr = ((atr * (period - 1)) + trs[i]) / period;
+      }
+      return atr;
     }
 
     function computeADX(candles, period = 14) {
@@ -3236,41 +3347,75 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
       return +((Math.abs(plusDi - minusDi) / denom) * 100).toFixed(1);
     }
 
-    function computeMACD(values) {
-      if (!values || values.length < 26) return { macd: 0, signal: 0, hist: 0 };
-      const ema12 = computeEMA(values, 12);
-      const ema26 = computeEMA(values, 26);
-      const macdLine = ema12.map((v, i) => v - ema26[i]);
-      const signalLine = computeEMA(macdLine, 9);
-      const lastIdx = macdLine.length - 1;
-      return {
-        macd: macdLine[lastIdx],
-        signal: signalLine[lastIdx],
-        hist: macdLine[lastIdx] - signalLine[lastIdx]
-      };
-    }
-
     function computeEMA(values, period) {
       if (!Array.isArray(values) || values.length === 0) return [];
+      if (values.length < period) {
+        const kSmall = 2 / (values.length + 1);
+        const outSmall = [values[0]];
+        for (let i = 1; i < values.length; i++) {
+          outSmall.push(values[i] * kSmall + outSmall[i - 1] * (1 - kSmall));
+        }
+        return outSmall;
+      }
+      // Seed EMA with SMA of first `period` bars to minimize early bias
+      const seedSma = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
       const k = 2 / (period + 1);
-      const out = [values[0]];
-      for (let i = 1; i < values.length; i++) {
-        out.push(values[i] * k + out[i - 1] * (1 - k));
+      const out = new Array(values.length);
+      for (let i = 0; i < period - 1; i++) {
+        out[i] = values[i];
+      }
+      out[period - 1] = seedSma;
+      for (let i = period; i < values.length; i++) {
+        out[i] = values[i] * k + out[i - 1] * (1 - k);
       }
       return out;
     }
 
+    function computeMACD(values) {
+      if (!values || values.length < 26) return { macd: 0, signal: 0, hist: 0 };
+      const ema12 = computeEMA(values, 12);
+      const ema26 = computeEMA(values, 26);
+      const macdSeries = [];
+      for (let i = 25; i < values.length; i++) {
+        macdSeries.push(ema12[i] - ema26[i]);
+      }
+      const signalSeries = computeEMA(macdSeries, 9);
+      const lastM = macdSeries[macdSeries.length - 1] || 0;
+      const lastS = signalSeries[signalSeries.length - 1] || 0;
+      return {
+        macd: lastM,
+        signal: lastS,
+        hist: lastM - lastS
+      };
+    }
+
     function computeRSI(values, period = 14) {
       if (!Array.isArray(values) || values.length < period + 1) return 50;
-      let gains = 0;
-      let losses = 0;
-      for (let i = values.length - period; i < values.length; i++) {
-        const diff = values[i] - values[i - 1];
-        if (diff > 0) gains += diff;
-        else losses += Math.abs(diff);
+      const changes = [];
+      for (let i = 1; i < values.length; i++) {
+        changes.push(values[i] - values[i - 1]);
       }
-      if (losses === 0) return 100;
-      const rs = (gains / period) / (losses / period);
+      if (changes.length < period) return 50;
+
+      let avgGain = 0;
+      let avgLoss = 0;
+      for (let i = 0; i < period; i++) {
+        if (changes[i] > 0) avgGain += changes[i];
+        else avgLoss += Math.abs(changes[i]);
+      }
+      avgGain /= period;
+      avgLoss /= period;
+
+      // Wilder's smoothing across all subsequent closed changes
+      for (let i = period; i < changes.length; i++) {
+        const gain = changes[i] > 0 ? changes[i] : 0;
+        const loss = changes[i] < 0 ? Math.abs(changes[i]) : 0;
+        avgGain = ((avgGain * (period - 1)) + gain) / period;
+        avgLoss = ((avgLoss * (period - 1)) + loss) / period;
+      }
+
+      if (avgLoss === 0) return avgGain > 0 ? 100 : 50;
+      const rs = avgGain / avgLoss;
       return +(100 - 100 / (1 + rs)).toFixed(1);
     }
 
@@ -3283,8 +3428,21 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
     }
 
     function getClosedCandles(candles) {
-      if (!Array.isArray(candles) || candles.length < 2) return candles || [];
-      return candles.length > 1 ? candles.slice(0, -1) : candles;
+      if (!Array.isArray(candles) || candles.length === 0) return [];
+      // If candles carry explicit isClosed flags, filter strictly; otherwise drop the forming last bar if >= 2 bars exist
+      if (candles.some(c => typeof c.isClosed === 'boolean')) {
+        const explicitlyClosed = candles.filter(c => c.isClosed === true);
+        if (explicitlyClosed.length >= 2) return explicitlyClosed;
+      }
+      const nowMs = Date.now();
+      const tfMs = (typeof TF_INTERVAL_MS !== 'undefined' && TF_INTERVAL_MS[STATE.timeframe]) ? TF_INTERVAL_MS[STATE.timeframe] : 300000;
+      if (candles.length >= 2) {
+        const lastBar = candles[candles.length - 1];
+        const barTime = Number(lastBar.time || 0);
+        const isStillForming = barTime > 0 && (nowMs - barTime) < tfMs;
+        return isStillForming ? candles.slice(0, -1) : candles.slice(0, -1);
+      }
+      return candles;
     }
 
     function computeKeyLevels(sliceCandles, symbolKey) {
@@ -7330,6 +7488,203 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     }
   });
 })();
+</script>
+
+
+<script>
+// =========================================================================
+// AURA TECHNICAL ANALYSIS & MULTI-TIMEFRAME INDICATORS UPDATER
+// =========================================================================
+function computeTfIndicatorSnapshot(candlesList, symbolKey) {
+  const cfg = SYMBOLS[symbolKey] || SYMBOLS.XAUUSD;
+  const d = cfg.decimals;
+  const closed = typeof getClosedCandles === 'function' ? getClosedCandles(candlesList) : [];
+  if (!closed || closed.length < 15) {
+    return {
+      rsi: null,
+      macd: null,
+      signal: null,
+      hist: null,
+      ema20: null,
+      ema50: null,
+      emaTrend: '--',
+      emaDir: 'NEUTRAL',
+      atr: null
+    };
+  }
+
+  const closes = closed.map(c => c.close);
+  const rsi = computeRSI(closes, 14);
+  const macdObj = computeMACD(closes);
+  const ema20Arr = computeEMA(closes, 20);
+  const ema50Arr = computeEMA(closes, 50);
+  const e20 = ema20Arr[ema20Arr.length - 1];
+  const e50 = ema50Arr[ema50Arr.length - 1];
+  const atr = computeATR(closed, 14);
+
+  let emaTrend = 'NEUTRAL';
+  let emaDir = 'NEUTRAL';
+  if (e20 > e50 && closes[closes.length - 1] >= e20) {
+    emaTrend = 'BULLISH';
+    emaDir = 'BULL';
+  } else if (e20 < e50 && closes[closes.length - 1] <= e20) {
+    emaTrend = 'BEARISH';
+    emaDir = 'BEAR';
+  } else {
+    emaTrend = e20 >= e50 ? 'BULL PULLBACK' : 'BEAR PULLBACK';
+    emaDir = e20 >= e50 ? 'BULL' : 'BEAR';
+  }
+
+  return {
+    rsi,
+    macd: macdObj.macd,
+    signal: macdObj.signal,
+    hist: macdObj.hist,
+    ema20: +e20.toFixed(d),
+    ema50: +e50.toFixed(d),
+    emaTrend,
+    emaDir,
+    atr: +atr.toFixed(d)
+  };
+}
+
+function updateTechnicalAnalysisDashboard() {
+  const sym = STATE.symbol;
+  const tf = STATE.timeframe;
+  const cfg = SYMBOLS[sym] || SYMBOLS.XAUUSD;
+  const d = cfg.decimals;
+
+  const hdrMeta = document.getElementById('taHeaderMeta');
+  if (hdrMeta) hdrMeta.textContent = `${sym} • Closed Candle Analysis • ${tf}`;
+
+  const curSnap = computeTfIndicatorSnapshot(STATE.candles, sym);
+
+  const setText = (id, val, cls = null) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = val;
+    if (cls) el.className = cls;
+  };
+
+  if (curSnap.rsi !== null) {
+    const rsiTag = curSnap.rsi >= 70 ? 'Overbought (តំបន់ទិញលើស)' : (curSnap.rsi <= 30 ? 'Oversold (តំបន់លក់លើស)' : 'Neutral (តុល្យភាព Momentum)');
+    const rsiCls = curSnap.rsi >= 70 ? 'text-sm font-extrabold text-rose-400 mt-0.5' : (curSnap.rsi <= 30 ? 'text-sm font-extrabold text-emerald-400 mt-0.5' : 'text-sm font-extrabold text-amber-300 mt-0.5');
+    setText('taRsiValue', `${curSnap.rsi.toFixed(1)}`, rsiCls);
+    setText('taRsiStatus', rsiTag);
+  } else {
+    setText('taRsiValue', '--', 'text-sm font-extrabold text-slate-400 mt-0.5');
+    setText('taRsiStatus', 'រង់ចាំទៀនបិទគ្រប់គ្រាន់');
+  }
+
+  if (curSnap.macd !== null) {
+    const macdPrec = d >= 4 ? 5 : (d === 1 ? 2 : 3);
+    const hVal = curSnap.hist;
+    const hCls = hVal > 0 ? 'text-sm font-extrabold text-emerald-400 mt-0.5' : (hVal < 0 ? 'text-sm font-extrabold text-rose-400 mt-0.5' : 'text-sm font-extrabold text-slate-200 mt-0.5');
+    setText('taMacdValue', `${hVal >= 0 ? '+' : ''}${hVal.toFixed(macdPrec)}`, hCls);
+    setText('taMacdSub', `M:${curSnap.macd.toFixed(macdPrec)} | S:${curSnap.signal.toFixed(macdPrec)}`);
+  } else {
+    setText('taMacdValue', '--', 'text-sm font-extrabold text-slate-400 mt-0.5');
+    setText('taMacdSub', 'MACD / Signal / Histogram');
+  }
+
+  if (curSnap.ema20 !== null && curSnap.ema50 !== null) {
+    const bullAlign = curSnap.ema20 > curSnap.ema50;
+    setText('taEmaValue', `${bullAlign ? '20 > 50' : '20 < 50'}`, `text-sm font-extrabold mt-0.5 ${bullAlign ? 'text-emerald-400' : 'text-rose-400'}`);
+    setText('taEmaTrend', `${curSnap.emaTrend} (${curSnap.ema20.toFixed(d)} / ${curSnap.ema50.toFixed(d)})`);
+  } else {
+    setText('taEmaValue', '--', 'text-sm font-extrabold text-slate-400 mt-0.5');
+    setText('taEmaTrend', 'Bullish / Bearish Alignment');
+  }
+
+  if (curSnap.atr !== null) {
+    const slBuf = (curSnap.atr * 1.4).toFixed(d);
+    setText('taAtrValue', `${curSnap.atr.toFixed(d)}`, 'text-sm font-extrabold text-amber-300 mt-0.5');
+    setText('taAtrSub', `Volatility • SL ~${slBuf}`);
+  } else {
+    setText('taAtrValue', '--', 'text-sm font-extrabold text-slate-400 mt-0.5');
+    setText('taAtrSub', 'Volatility / SL Distance');
+  }
+
+  const tfKeys = ['5m', '15m', '1H', '4H'];
+  const suffixMap = { '5m': '5m', '15m': '15m', '1H': '1h', '4H': '4h' };
+  let bullScore = 0;
+  let bearScore = 0;
+
+  tfKeys.forEach(tKey => {
+    const sfx = suffixMap[tKey];
+    const cList = (STATE.mtfCache && STATE.mtfCache[`${sym}_${tKey}`]) || (tKey === tf ? STATE.candles : null);
+    const snap = computeTfIndicatorSnapshot(cList, sym);
+
+    if (snap.rsi !== null) {
+      const rCls = snap.rsi >= 60 ? 'text-center text-emerald-400 font-bold' : (snap.rsi <= 40 ? 'text-center text-rose-400 font-bold' : 'text-center text-slate-200');
+      setText(`taMtfRsi${sfx}`, snap.rsi.toFixed(1), rCls);
+      if (snap.rsi > 52) bullScore++;
+      else if (snap.rsi < 48) bearScore++;
+    } else {
+      setText(`taMtfRsi${sfx}`, '--', 'text-center text-slate-500');
+    }
+
+    if (snap.hist !== null) {
+      const mText = snap.hist > 0 ? 'BULL ▲' : (snap.hist < 0 ? 'BEAR ▼' : 'FLAT');
+      const mCls = snap.hist > 0 ? 'text-center text-emerald-400 font-bold' : (snap.hist < 0 ? 'text-center text-rose-400 font-bold' : 'text-center text-slate-300');
+      setText(`taMtfMacd${sfx}`, mText, mCls);
+      if (snap.hist > 0) bullScore++;
+      else if (snap.hist < 0) bearScore++;
+    } else {
+      setText(`taMtfMacd${sfx}`, '--', 'text-center text-slate-500');
+    }
+
+    if (snap.ema20 !== null) {
+      const eText = snap.emaDir === 'BULL' ? 'BULL ▲' : 'BEAR ▼';
+      const eCls = snap.emaDir === 'BULL' ? 'text-center text-emerald-400 font-bold' : 'text-center text-rose-400 font-bold';
+      setText(`taMtfEma${sfx}`, eText, eCls);
+      if (snap.emaDir === 'BULL') bullScore++;
+      else bearScore++;
+    } else {
+      setText(`taMtfEma${sfx}`, '--', 'text-center text-slate-500');
+    }
+
+    if (snap.atr !== null) {
+      setText(`taMtfAtr${sfx}`, snap.atr.toFixed(d), 'text-center text-amber-300');
+    } else {
+      setText(`taMtfAtr${sfx}`, '--', 'text-center text-slate-500');
+    }
+  });
+
+  const sumKhEl = document.getElementById('taSummaryKh');
+  const sumBadgeEl = document.getElementById('taSummaryBadge');
+  if (!curSnap.rsi || !curSnap.macd) {
+    if (sumKhEl) sumKhEl.textContent = 'មិនទាន់មានទិន្នន័យគ្រប់គ្រាន់សម្រាប់បង្ហាញទិសដៅ។';
+    if (sumBadgeEl) {
+      sumBadgeEl.textContent = 'WAIT FOR CONFIRMATION';
+      sumBadgeEl.className = 'inline-block px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+    }
+  } else if (bullScore > bearScore + 2) {
+    if (sumKhEl) sumKhEl.textContent = `សូចនាករ RSI (${curSnap.rsi.toFixed(1)}), MACD និង EMA 20/50 លើទៀនបិទរួច មានទំនោរឡើង (Bullish Confluence) — រង់ចាំ Structure & Entry Zone បញ្ជាក់។`;
+    if (sumBadgeEl) {
+      sumBadgeEl.textContent = `BULLISH TECHNICAL BIAS (${bullScore}/${bullScore + bearScore})`;
+      sumBadgeEl.className = 'inline-block px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+    }
+  } else if (bearScore > bullScore + 2) {
+    if (sumKhEl) sumKhEl.textContent = `សូចនាករ RSI (${curSnap.rsi.toFixed(1)}), MACD និង EMA 20/50 លើទៀនបិទរួច មានទំនោរចុះ (Bearish Confluence) — រង់ចាំ Structure & Entry Zone បញ្ជាក់។`;
+    if (sumBadgeEl) {
+      sumBadgeEl.textContent = `BEARISH TECHNICAL BIAS (${bearScore}/${bullScore + bearScore})`;
+      sumBadgeEl.className = 'inline-block px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+    }
+  } else {
+    if (sumKhEl) sumKhEl.textContent = `សូចនាករ Multi-Timeframe ស្ថិតក្នុងស្ថានភាពចម្រុះ/រង់ចាំ (Bull ${bullScore} vs Bear ${bearScore}) — មិនបង្កើត Signal ដោយឡែកពី Structure ទេ។`;
+    if (sumBadgeEl) {
+      sumBadgeEl.textContent = 'WAIT FOR CONFIRMATION';
+      sumBadgeEl.className = 'inline-block px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+    }
+  }
+}
+
+const _prevUpdateDeskForTA = updateDeskUI;
+updateDeskUI = function() {
+  _prevUpdateDeskForTA();
+  updateTechnicalAnalysisDashboard();
+};
 </script>
 
 </body>

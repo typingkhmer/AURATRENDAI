@@ -1,250 +1,483 @@
-import json
 import os
-import threading
+import json
 import time
+import logging
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from typing import Dict, Any, List, Optional
+
+import numpy as np
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+import uvicorn
 
 try:
     import MetaTrader5 as mt5
     MT5_AVAILABLE = True
 except ImportError:
+    mt5 = None
     MT5_AVAILABLE = False
 
-HOST = os.getenv("MT5_BRIDGE_HOST", "127.0.0.1")
-PORT = int(os.getenv("MT5_BRIDGE_PORT", "8765"))
-DEFAULT_SYMBOL = os.getenv("MT5_DEFAULT_SYMBOL", "XAUUSD")
-DEFAULT_CANDLES = int(os.getenv("MT5_CANDLES_COUNT", "220"))
-MT5_TERMINAL_PATH = os.getenv("MT5_TERMINAL_PATH", "").strip()
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s"
+)
+logger = logging.getLogger("aura-mt5-bridge")
 
-TIMEFRAME_SECONDS = {
-    "1m": 60,
-    "5m": 5 * 60,
-    "15m": 15 * 60,
-    "1H": 60 * 60,
-    "4H": 4 * 60 * 60,
-}
+app = FastAPI(title="AURA TREND AI - MetaTrader 5 Bridge", version="2.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 TIMEFRAME_MAP = {
-    "1m": mt5.TIMEFRAME_M1 if MT5_AVAILABLE else 1,
-    "5m": mt5.TIMEFRAME_M5 if MT5_AVAILABLE else 5,
-    "15m": mt5.TIMEFRAME_M15 if MT5_AVAILABLE else 15,
-    "1H": mt5.TIMEFRAME_H1 if MT5_AVAILABLE else 60,
-    "4H": mt5.TIMEFRAME_H4 if MT5_AVAILABLE else 240,
+    "M1": mt5.TIMEFRAME_M1 if MT5_AVAILABLE else 1,
+    "M5": mt5.TIMEFRAME_M5 if MT5_AVAILABLE else 5,
+    "M15": mt5.TIMEFRAME_M15 if MT5_AVAILABLE else 15,
+    "M30": mt5.TIMEFRAME_M30 if MT5_AVAILABLE else 30,
+    "H1": mt5.TIMEFRAME_H1 if MT5_AVAILABLE else 16385,
+    "H4": mt5.TIMEFRAME_H4 if MT5_AVAILABLE else 16388,
+    "D1": mt5.TIMEFRAME_D1 if MT5_AVAILABLE else 16408,
+    "1min": mt5.TIMEFRAME_M1 if MT5_AVAILABLE else 1,
+    "5min": mt5.TIMEFRAME_M5 if MT5_AVAILABLE else 5,
+    "15min": mt5.TIMEFRAME_M15 if MT5_AVAILABLE else 15,
+    "30min": mt5.TIMEFRAME_M30 if MT5_AVAILABLE else 30,
+    "1h": mt5.TIMEFRAME_H1 if MT5_AVAILABLE else 16385,
+    "4h": mt5.TIMEFRAME_H4 if MT5_AVAILABLE else 16388,
+    "1day": mt5.TIMEFRAME_D1 if MT5_AVAILABLE else 16408,
 }
 
-MT5_LOCK = threading.Lock()
-MT5_INITIALIZED = False
+CANONICAL_TF = {
+    "M1": "M1", "1min": "M1",
+    "M5": "M5", "5min": "M5",
+    "M15": "M15", "15min": "M15",
+    "M30": "M30", "30min": "M30",
+    "H1": "H1", "1h": "H1",
+    "H4": "H4", "4h": "H4",
+    "D1": "D1", "1day": "D1",
+}
+
+SYMBOL_ALIASES = {
+    "XAUUSD": ["XAUUSD", "XAUUSD.pro", "XAUUSDm", "GOLD", "XAU/USD"],
+    "EURUSD": ["EURUSD", "EURUSD.pro", "EURUSDm", "EUR/USD"],
+    "GBPUSD": ["GBPUSD", "GBPUSD.pro", "GBPUSDm", "GBP/USD"],
+    "USDJPY": ["USDJPY", "USDJPY.pro", "USDJPYm", "USD/JPY"],
+    "BTCUSD": ["BTCUSD", "BTCUSD.pro", "BTCUSDm", "BTC/USD"],
+}
+
+MT5_LOGIN = os.getenv("MT5_LOGIN")
+MT5_PASSWORD = os.getenv("MT5_PASSWORD")
+MT5_SERVER = os.getenv("MT5_SERVER")
+MT5_PATH = os.getenv("MT5_PATH")
+BRIDGE_PORT = int(os.getenv("MT5_BRIDGE_PORT", "8000"))
+BRIDGE_HOST = os.getenv("MT5_BRIDGE_HOST", "0.0.0.0")
 
 
-def resolve_broker_symbol(requested_symbol: str) -> str | None:
-    clean = (requested_symbol or DEFAULT_SYMBOL).strip()
-    upper = clean.upper()
+def ensure_mt5_connected() -> bool:
+    if not MT5_AVAILABLE:
+        return False
 
-    candidates = [clean, upper]
-    if "XAU" in upper or "GOLD" in upper:
-        candidates.extend(["XAUUSD", "XAUUSDm", "XAUUSD.pro", "XAUUSD.raw", "GOLD", "GOLD#"])
+    term_info = mt5.terminal_info()
+    if term_info is not None and term_info.connected:
+        return True
 
-    seen = set()
-    for sym in candidates:
-        if not sym or sym in seen:
-            continue
-        seen.add(sym)
-        info = mt5.symbol_info(sym)
+    init_kwargs: Dict[str, Any] = {}
+    if MT5_PATH:
+        init_kwargs["path"] = MT5_PATH
+    if MT5_LOGIN and MT5_PASSWORD and MT5_SERVER:
+        init_kwargs["login"] = int(MT5_LOGIN)
+        init_kwargs["password"] = MT5_PASSWORD
+        init_kwargs["server"] = MT5_SERVER
+
+    if not mt5.initialize(**init_kwargs):
+        logger.warning("MT5 initialize failed: %s", mt5.last_error())
+        return False
+
+    term_info = mt5.terminal_info()
+    return bool(term_info is not None)
+
+
+def resolve_symbol(requested_symbol: str) -> Optional[str]:
+    if not MT5_AVAILABLE or not ensure_mt5_connected():
+        return None
+
+    clean = requested_symbol.upper().replace("/", "").strip()
+    candidates = [requested_symbol] + SYMBOL_ALIASES.get(clean, [clean])
+
+    for cand in candidates:
+        info = mt5.symbol_info(cand)
         if info is not None:
             if not info.visible:
-                mt5.symbol_select(sym, True)
-            return sym
+                mt5.symbol_select(cand, True)
+            return cand
 
-    # Fallback: search Market Watch / all symbols for partial match
-    all_syms = mt5.symbols_get()
-    if all_syms:
-        target_key = "XAU" if ("XAU" in upper or "GOLD" in upper) else upper
-        for s in all_syms:
-            if target_key in s.name.upper():
+    all_symbols = mt5.symbols_get()
+    if all_symbols:
+        for s in all_symbols:
+            name_upper = s.name.upper()
+            if clean in name_upper:
                 if not s.visible:
                     mt5.symbol_select(s.name, True)
                 return s.name
     return None
 
 
-def ensure_mt5_connected(symbol: str = DEFAULT_SYMBOL) -> tuple[bool, str, str]:
-    global MT5_INITIALIZED
-
-    if not MT5_AVAILABLE:
-        return False, "MetaTrader5 package not installed. Run: pip install MetaTrader5", symbol
-
-    # Verify existing connection is still alive
-    if MT5_INITIALIZED:
-        term = mt5.terminal_info()
-        if term is None or not term.connected:
-            mt5.shutdown()
-            MT5_INITIALIZED = False
-
-    if not MT5_INITIALIZED:
-        init_ok = mt5.initialize(path=MT5_TERMINAL_PATH) if MT5_TERMINAL_PATH else mt5.initialize()
-        if not init_ok:
-            err = mt5.last_error()
-            return False, f"MT5 initialize failed: {err}", symbol
-        MT5_INITIALIZED = True
-
-    resolved = resolve_broker_symbol(symbol)
-    if not resolved:
-        return False, f"Symbol '{symbol}' not found in MT5 terminal", symbol
-
-    return True, "", resolved
+def compute_ema(series: pd.Series, period: int) -> pd.Series:
+    return series.ewm(span=period, adjust=False).mean()
 
 
-def get_mt5_payload(symbol: str = DEFAULT_SYMBOL, count: int = DEFAULT_CANDLES) -> dict:
-    clean_symbol = (symbol or DEFAULT_SYMBOL).strip().upper()
-    safe_count = max(20, min(int(count), 1000))
+def compute_rsi_wilder(close: pd.Series, period: int = 14) -> pd.Series:
+    delta = close.diff()
+    gain = delta.clip(lower=0.0)
+    loss = (-delta.clip(upper=0.0))
 
-    with MT5_LOCK:
-        ok, err_msg, broker_symbol = ensure_mt5_connected(clean_symbol)
-        if not ok:
-            return {"ok": False, "error": err_msg, "symbol": clean_symbol}
+    avg_gain = pd.Series(np.nan, index=close.index, dtype=float)
+    avg_loss = pd.Series(np.nan, index=close.index, dtype=float)
 
-        tick = mt5.symbol_info_tick(broker_symbol)
-        sym_info = mt5.symbol_info(broker_symbol)
-        acc_info = mt5.account_info()
+    if len(close) > period:
+        first_gain = gain.iloc[1:period + 1].mean()
+        first_loss = loss.iloc[1:period + 1].mean()
+        avg_gain.iloc[period] = first_gain
+        avg_loss.iloc[period] = first_loss
 
-        if tick is None or sym_info is None or tick.bid <= 0 or tick.ask <= 0:
-            err = mt5.last_error()
-            return {
-                "ok": False,
-                "error": f"Failed to read live tick for {broker_symbol}: {err}",
-                "symbol": clean_symbol,
-            }
+        for i in range(period + 1, len(close)):
+            avg_gain.iloc[i] = (avg_gain.iloc[i - 1] * (period - 1) + gain.iloc[i]) / period
+            avg_loss.iloc[i] = (avg_loss.iloc[i - 1] * (period - 1) + loss.iloc[i]) / period
 
-        candles_by_tf = {}
-        for tf_label, tf_const in TIMEFRAME_MAP.items():
-            tf_sec = TIMEFRAME_SECONDS[tf_label]
-            rates = mt5.copy_rates_from_pos(broker_symbol, tf_const, 0, safe_count)
-            if rates is not None and len(rates) > 0:
-                candles_by_tf[tf_label] = [
-                    {
-                        "time": int(r["time"]) * 1000,
-                        "closeTime": (int(r["time"]) + tf_sec) * 1000,
-                        "open": float(r["open"]),
-                        "high": float(r["high"]),
-                        "low": float(r["low"]),
-                        "close": float(r["close"]),
-                        "volume": float(r["tick_volume"]),
-                        "isClosed": True,
-                    }
-                    for r in rates
-                ]
-                # Mark the final bar explicitly as still forming (in-progress)
-                candles_by_tf[tf_label][-1]["isClosed"] = False
-            else:
-                candles_by_tf[tf_label] = []
+    rs = avg_gain / avg_loss.replace(0.0, np.nan)
+    rsi = 100.0 - (100.0 / (1.0 + rs))
+    rsi = np.where((avg_loss == 0.0) & (avg_gain > 0.0), 100.0, rsi)
+    rsi = np.where((avg_gain == 0.0) & (avg_loss == 0.0), 50.0, rsi)
+    return pd.Series(rsi, index=close.index, dtype=float)
 
-        digits = int(sym_info.digits)
-        point = float(sym_info.point) if sym_info.point else (10 ** -digits)
-        spread_val = round(float(tick.ask - tick.bid), digits)
-        spread_points = round(spread_val / point, 1) if point > 0 else 0
-        now_ms = int(time.time() * 1000)
-        tick_time_ms = int(tick.time_msc) if getattr(tick, "time_msc", 0) else int(tick.time) * 1000
 
-        normalized_symbol = "XAUUSD" if ("XAU" in broker_symbol.upper() or "GOLD" in broker_symbol.upper()) else broker_symbol
+def compute_macd(close: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9) -> Dict[str, pd.Series]:
+    ema_fast = compute_ema(close, fast)
+    ema_slow = compute_ema(close, slow)
+    macd_line = ema_fast - ema_slow
+    signal_line = compute_ema(macd_line, signal)
+    histogram = macd_line - signal_line
+    return {
+        "macd": macd_line,
+        "signal": signal_line,
+        "histogram": histogram,
+    }
 
+
+def compute_atr_wilder(df: pd.DataFrame, period: int = 14) -> pd.Series:
+    prev_close = df["close"].shift(1)
+    tr1 = df["high"] - df["low"]
+    tr2 = (df["high"] - prev_close).abs()
+    tr3 = (df["low"] - prev_close).abs()
+    tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+
+    atr = pd.Series(np.nan, index=df.index, dtype=float)
+    if len(df) > period:
+        atr.iloc[period] = tr.iloc[1:period + 1].mean()
+        for i in range(period + 1, len(df)):
+            atr.iloc[i] = (atr.iloc[i - 1] * (period - 1) + tr.iloc[i]) / period
+    return atr
+
+
+def detect_structure_and_smc(df: pd.DataFrame, lookback: int = 5) -> Dict[str, Any]:
+    if len(df) < max(30, lookback * 4):
         return {
-            "ok": True,
-            "symbol": normalized_symbol,
-            "mt5Symbol": broker_symbol,
-            "broker": getattr(acc_info, "server", "MT5 Terminal") if acc_info else "MT5 Terminal",
-            "login": getattr(acc_info, "login", None) if acc_info else None,
-            "bid": float(tick.bid),
-            "ask": float(tick.ask),
-            "mid": round((float(tick.bid) + float(tick.ask)) / 2, digits),
-            "spread": spread_val,
-            "spreadPoints": spread_points,
-            "digits": digits,
-            "tickTime": tick_time_ms,
-            "timestamp": now_ms,
-            "utcTime": datetime.now(timezone.utc).isoformat(),
-            "candles": candles_by_tf,
+            "bias": "NEUTRAL",
+            "last_event": "NONE",
+            "swing_high": None,
+            "swing_low": None,
+            "order_blocks": [],
+            "fair_value_gaps": [],
         }
 
+    highs = df["high"].to_numpy(dtype=float)
+    lows = df["low"].to_numpy(dtype=float)
+    closes = df["close"].to_numpy(dtype=float)
+    opens = df["open"].to_numpy(dtype=float)
 
-class AuraBridgeHandler(BaseHTTPRequestHandler):
-    def _send_json(self, payload: dict, status_code: int = 200):
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status_code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "*")
-        self.end_headers()
-        self.wfile.write(body)
+    swing_highs = []
+    swing_lows = []
 
-    def do_OPTIONS(self):
-        self._send_json({"ok": True}, 200)
+    for i in range(lookback, len(df) - lookback):
+        win_h = highs[i - lookback:i + lookback + 1]
+        win_l = lows[i - lookback:i + lookback + 1]
+        if highs[i] == np.max(win_h):
+            swing_highs.append((i, float(highs[i])))
+        if lows[i] == np.min(win_l):
+            swing_lows.append((i, float(lows[i])))
 
-    def do_GET(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
-        query = parse_qs(parsed.query)
+    last_sh = swing_highs[-1][1] if swing_highs else None
+    last_sl = swing_lows[-1][1] if swing_lows else None
+    prev_sh = swing_highs[-2][1] if len(swing_highs) >= 2 else last_sh
+    prev_sl = swing_lows[-2][1] if len(swing_lows) >= 2 else last_sl
 
-        if path == "/market":
-            sym = query.get("symbol", [DEFAULT_SYMBOL])[0]
-            raw_count = query.get("count", [str(DEFAULT_CANDLES)])[0]
-            try:
-                count = int(raw_count)
-            except ValueError:
-                count = DEFAULT_CANDLES
+    last_close = float(closes[-1])
+    prev_close = float(closes[-2])
+    bias = "NEUTRAL"
+    last_event = "RANGE"
 
-            payload = get_mt5_payload(sym, count)
-            self._send_json(payload, 200 if payload.get("ok") else 503)
+    if last_sh is not None and last_sl is not None:
+        if last_close > last_sh and prev_close <= last_sh:
+            bias = "BULLISH"
+            last_event = "BOS_BULLISH"
+        elif last_close < last_sl and prev_close >= last_sl:
+            bias = "BEARISH"
+            last_event = "BOS_BEARISH"
+        elif prev_sh is not None and last_sh > prev_sh and prev_sl is not None and last_sl > prev_sl:
+            bias = "BULLISH"
+            last_event = "UPTREND_STRUCTURE"
+        elif prev_sh is not None and last_sh < prev_sh and prev_sl is not None and last_sl < prev_sl:
+            bias = "BEARISH"
+            last_event = "DOWNTREND_STRUCTURE"
 
-        elif path in ("/", "/health"):
-            self._send_json(
-                {
-                    "ok": True,
-                    "service": "AURA TREND AI - MT5 Python Bridge v2",
-                    "status": "running",
-                    "mt5Available": MT5_AVAILABLE,
-                    "mt5Initialized": MT5_INITIALIZED,
-                    "timeframes": list(TIMEFRAME_MAP.keys()),
-                    "endpoint": "/market?symbol=XAUUSD",
-                },
-                200,
-            )
-        else:
-            self._send_json({"ok": False, "error": "Not found"}, 404)
+    order_blocks: List[Dict[str, Any]] = []
+    for i in range(max(1, len(df) - 25), len(df) - 2):
+        # Bullish OB: bearish candle followed by strong bullish impulse
+        if closes[i] < opens[i]:
+            move_up = (closes[i + 1] - opens[i + 1]) + max(0.0, closes[i + 2] - opens[i + 2])
+            if move_up > (opens[i] - closes[i]) * 1.5 and closes[i + 1] > highs[i]:
+                order_blocks.append({
+                    "type": "BULLISH_OB",
+                    "low": float(lows[i]),
+                    "high": float(highs[i]),
+                    "mitigated": bool(np.min(lows[i + 1:]) < lows[i]),
+                })
+        # Bearish OB: bullish candle followed by strong bearish impulse
+        if closes[i] > opens[i]:
+            move_down = (opens[i + 1] - closes[i + 1]) + max(0.0, opens[i + 2] - closes[i + 2])
+            if move_down > (closes[i] - opens[i]) * 1.5 and closes[i + 1] < lows[i]:
+                order_blocks.append({
+                    "type": "BEARISH_OB",
+                    "low": float(lows[i]),
+                    "high": float(highs[i]),
+                    "mitigated": bool(np.max(highs[i + 1:]) > highs[i]),
+                })
 
-    def log_message(self, format, *args):
-        return
+    fvgs: List[Dict[str, Any]] = []
+    for i in range(max(2, len(df) - 20), len(df)):
+        # Bullish FVG: candle[i-2].high < candle[i].low
+        if lows[i] > highs[i - 2]:
+            fvgs.append({
+                "type": "BULLISH_FVG",
+                "bottom": float(highs[i - 2]),
+                "top": float(lows[i]),
+                "filled": bool(i + 1 < len(df) and np.min(lows[i + 1:]) <= highs[i - 2]),
+            })
+        # Bearish FVG: candle[i-2].low > candle[i].high
+        if highs[i] < lows[i - 2]:
+            fvgs.append({
+                "type": "BEARISH_FVG",
+                "bottom": float(highs[i]),
+                "top": float(lows[i - 2]),
+                "filled": bool(i + 1 < len(df) and np.max(highs[i + 1:]) >= lows[i - 2]),
+            })
+
+    return {
+        "bias": bias,
+        "last_event": last_event,
+        "swing_high": last_sh,
+        "swing_low": last_sl,
+        "order_blocks": order_blocks[-4:],
+        "fair_value_gaps": fvgs[-4:],
+    }
 
 
-def main():
-    global MT5_INITIALIZED
-    print(f"Starting AURA TREND AI MT5 Bridge v2 on http://{HOST}:{PORT}/market ...")
+def fetch_closed_rates(mt5_symbol: str, tf_code: int, count: int = 300) -> pd.DataFrame:
+    # Request count + 2 so we can drop the currently forming live bar [:-1]
+    rates = mt5.copy_rates_from_pos(mt5_symbol, tf_code, 0, count + 2)
+    if rates is None or len(rates) < 3:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Failed to retrieve historical bars from MT5 for {mt5_symbol}: {mt5.last_error()}",
+        )
 
-    if MT5_AVAILABLE:
-        with MT5_LOCK:
-            ok, msg, resolved = ensure_mt5_connected(DEFAULT_SYMBOL)
-            if ok:
-                print(f"MT5 connected & symbol '{resolved}' ready.")
-            else:
-                print(f"MT5 warning on startup: {msg}")
-    else:
-        print("Warning: MetaTrader5 library is not installed.")
+    df = pd.DataFrame(rates)
+    # Exclude the unclosed live candle at the end to prevent repainting/incomplete bar bias
+    closed_df = df.iloc[:-1].tail(count).copy().reset_index(drop=True)
+    closed_df["timestamp"] = pd.to_datetime(closed_df["time"], unit="s", utc=True).dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return closed_df
 
-    server = ThreadingHTTPServer((HOST, PORT), AuraBridgeHandler)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopping MT5 Bridge...")
-    finally:
-        server.server_close()
-        with MT5_LOCK:
-            if MT5_AVAILABLE and MT5_INITIALIZED:
-                mt5.shutdown()
-                MT5_INITIALIZED = False
+
+def build_market_payload(symbol_input: str, interval_input: str, limit: int = 200, closed_only: bool = True) -> Dict[str, Any]:
+    if not ensure_mt5_connected():
+        raise HTTPException(
+            status_code=503,
+            detail="MetaTrader 5 terminal is not connected. Verify MT5 desktop is running and logged in.",
+        )
+
+    tf_key = interval_input.strip()
+    if tf_key not in TIMEFRAME_MAP:
+        raise HTTPException(status_code=400, detail=f"Unsupported timeframe interval: {interval_input}")
+
+    mt5_symbol = resolve_symbol(symbol_input)
+    if not mt5_symbol:
+        raise HTTPException(status_code=404, detail=f"Symbol not found in MT5 Market Watch: {symbol_input}")
+
+    tf_code = TIMEFRAME_MAP[tf_key]
+    canonical_tf = CANONICAL_TF[tf_key]
+    safe_limit = max(60, min(int(limit), 1000))
+
+    df = fetch_closed_rates(mt5_symbol, tf_code, count=safe_limit)
+    tick = mt5.symbol_info_tick(mt5_symbol)
+    sym_info = mt5.symbol_info(mt5_symbol)
+
+    close_s = df["close"].astype(float)
+    ema_20 = compute_ema(close_s, 20)
+    ema_50 = compute_ema(close_s, 50)
+    ema_200 = compute_ema(close_s, 200)
+    rsi_14 = compute_rsi_wilder(close_s, 14)
+    macd_data = compute_macd(close_s, 12, 26, 9)
+    atr_14 = compute_atr_wilder(df, 14)
+    smc = detect_structure_and_smc(df, lookback=5)
+
+    candles: List[Dict[str, Any]] = []
+    for idx, row in df.iterrows():
+        candles.append({
+            "time": int(row["time"]),
+            "timestamp": row["timestamp"],
+            "open": float(row["open"]),
+            "high": float(row["high"]),
+            "low": float(row["low"]),
+            "close": float(row["close"]),
+            "volume": int(row["tick_volume"]) if "tick_volume" in row else int(row.get("real_volume", 0)),
+            "closed": True,
+            "ema20": round(float(ema_20.iloc[idx]), 5) if pd.notna(ema_20.iloc[idx]) else None,
+            "ema50": round(float(ema_50.iloc[idx]), 5) if pd.notna(ema_50.iloc[idx]) else None,
+            "ema200": round(float(ema_200.iloc[idx]), 5) if pd.notna(ema_200.iloc[idx]) else None,
+            "rsi14": round(float(rsi_14.iloc[idx]), 2) if pd.notna(rsi_14.iloc[idx]) else None,
+            "macd": round(float(macd_data["macd"].iloc[idx]), 5) if pd.notna(macd_data["macd"].iloc[idx]) else None,
+            "macdSignal": round(float(macd_data["signal"].iloc[idx]), 5) if pd.notna(macd_data["signal"].iloc[idx]) else None,
+            "macdHist": round(float(macd_data["histogram"].iloc[idx]), 5) if pd.notna(macd_data["histogram"].iloc[idx]) else None,
+            "atr14": round(float(atr_14.iloc[idx]), 5) if pd.notna(atr_14.iloc[idx]) else None,
+        })
+
+    last_closed = candles[-1]
+    latest_tick_price = None
+    bid = None
+    ask = None
+    spread_points = None
+
+    if tick is not None:
+        bid = float(tick.bid)
+        ask = float(tick.ask)
+        latest_tick_price = round((bid + ask) / 2.0, 5)
+        if sym_info is not None and sym_info.point:
+            spread_points = round((ask - bid) / sym_info.point, 1)
+
+    active_price = last_closed["close"] if closed_only or latest_tick_price is None else latest_tick_price
+
+    indicators_latest = {
+        "ema20": last_closed["ema20"],
+        "ema50": last_closed["ema50"],
+        "ema200": last_closed["ema200"],
+        "rsi14": last_closed["rsi14"],
+        "macd": last_closed["macd"],
+        "macdSignal": last_closed["macdSignal"],
+        "macdHist": last_closed["macdHist"],
+        "atr14": last_closed["atr14"],
+    }
+
+    return {
+        "ok": True,
+        "source": "MT5_LIVE",
+        "requestedSymbol": symbol_input.upper(),
+        "symbol": mt5_symbol,
+        "timeframe": canonical_tf,
+        "interval": tf_key,
+        "closedOnly": bool(closed_only),
+        "lastClosedCandleTime": last_closed["timestamp"],
+        "price": active_price,
+        "closedPrice": last_closed["close"],
+        "tickPrice": latest_tick_price,
+        "bid": bid,
+        "ask": ask,
+        "spreadPoints": spread_points,
+        "digits": int(sym_info.digits) if sym_info is not None else 2,
+        "indicators": indicators_latest,
+        "smc": smc,
+        "candles": candles,
+        "serverTimeUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
+@app.get("/health")
+def health() -> Dict[str, Any]:
+    connected = ensure_mt5_connected()
+    term = mt5.terminal_info()._asdict() if (MT5_AVAILABLE and connected and mt5.terminal_info() is not None) else None
+    acc = mt5.account_info()._asdict() if (MT5_AVAILABLE and connected and mt5.account_info() is not None) else None
+    return {
+        "ok": True,
+        "service": "AURA TREND AI MT5 Bridge",
+        "mt5Available": MT5_AVAILABLE,
+        "mt5Connected": connected,
+        "terminal": {
+            "name": term.get("name"),
+            "company": term.get("company"),
+            "connected": term.get("connected"),
+        } if term else None,
+        "account": {
+            "login": acc.get("login"),
+            "server": acc.get("server"),
+            "currency": acc.get("currency"),
+        } if acc else None,
+        "timestampUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
+@app.get("/api/market")
+def api_market(
+    symbol: str = Query("XAUUSD"),
+    timeframe: Optional[str] = Query(None),
+    interval: Optional[str] = Query(None),
+    limit: int = Query(200),
+    closed_only: bool = Query(True),
+) -> Dict[str, Any]:
+    chosen_tf = timeframe or interval or "H1"
+    return build_market_payload(
+        symbol_input=symbol,
+        interval_input=chosen_tf,
+        limit=limit,
+        closed_only=closed_only,
+    )
+
+
+@app.get("/api/mtf")
+def api_mtf(
+    symbol: str = Query("XAUUSD"),
+    timeframes: str = Query("M15,H1,H4"),
+    limit: int = Query(150),
+) -> Dict[str, Any]:
+    tf_list = [t.strip() for t in timeframes.split(",") if t.strip()]
+    results: Dict[str, Any] = {}
+    for tf in tf_list:
+        payload = build_market_payload(
+            symbol_input=symbol,
+            interval_input=tf,
+            limit=limit,
+            closed_only=True,
+        )
+        results[payload["timeframe"]] = {
+            "symbol": payload["symbol"],
+            "timeframe": payload["timeframe"],
+            "lastClosedCandleTime": payload["lastClosedCandleTime"],
+            "closedPrice": payload["closedPrice"],
+            "indicators": payload["indicators"],
+            "smc": payload["smc"],
+        }
+    return {
+        "ok": True,
+        "source": "MT5_LIVE",
+        "symbol": symbol.upper(),
+        "timeframes": results,
+        "serverTimeUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
 
 
 if __name__ == "__main__":
-    main()
+    logger.info("Starting AURA TREND AI MT5 Bridge on %s:%s", BRIDGE_HOST, BRIDGE_PORT)
+    uvicorn.run("mt5_bridge:app", host=BRIDGE_HOST, port=BRIDGE_PORT, reload=False)
+Analyzing

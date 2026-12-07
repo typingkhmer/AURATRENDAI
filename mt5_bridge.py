@@ -44,7 +44,10 @@ def resolve_broker_symbol(requested_symbol: str) -> str | None:
 
     candidates = [clean, upper]
     if "XAU" in upper or "GOLD" in upper:
-        candidates.extend(["XAUUSD", "XAUUSDm", "XAUUSD.pro", "XAUUSD.raw", "GOLD", "GOLD#"])
+        candidates.extend([
+            "XAUUSD", "XAUUSDm", "XAUUSD.pro", "XAUUSD.raw", "XAUUSD.ecn",
+            "GOLD", "GOLDm", "GOLD.pro", "GOLD#"
+        ])
 
     seen = set()
     for sym in candidates:
@@ -57,12 +60,17 @@ def resolve_broker_symbol(requested_symbol: str) -> str | None:
                 mt5.symbol_select(sym, True)
             return sym
 
-    # Fallback: search Market Watch / all symbols for partial match
     all_syms = mt5.symbols_get()
     if all_syms:
-        target_key = "XAU" if ("XAU" in upper or "GOLD" in upper) else upper
+        if "XAU" in upper or "GOLD" in upper:
+            for s in all_syms:
+                name_u = s.name.upper()
+                if name_u.startswith("XAUUSD") or name_u.startswith("GOLD"):
+                    if not s.visible:
+                        mt5.symbol_select(s.name, True)
+                    return s.name
         for s in all_syms:
-            if target_key in s.name.upper():
+            if upper in s.name.upper():
                 if not s.visible:
                     mt5.symbol_select(s.name, True)
                 return s.name
@@ -75,7 +83,6 @@ def ensure_mt5_connected(symbol: str = DEFAULT_SYMBOL) -> tuple[bool, str, str]:
     if not MT5_AVAILABLE:
         return False, "MetaTrader5 package not installed. Run: pip install MetaTrader5", symbol
 
-    # Verify existing connection is still alive
     if MT5_INITIALIZED:
         term = mt5.terminal_info()
         if term is None or not term.connected:
@@ -135,14 +142,17 @@ def get_mt5_payload(symbol: str = DEFAULT_SYMBOL, count: int = DEFAULT_CANDLES) 
                     }
                     for r in rates
                 ]
-                # Mark the final bar explicitly as still forming (in-progress)
                 candles_by_tf[tf_label][-1]["isClosed"] = False
             else:
                 candles_by_tf[tf_label] = []
 
         digits = int(sym_info.digits)
         point = float(sym_info.point) if sym_info.point else (10 ** -digits)
-        spread_val = round(float(tick.ask - tick.bid), digits)
+        bid_val = round(float(tick.bid), digits)
+        ask_val = round(float(tick.ask), digits)
+        mid_val = round((bid_val + ask_val) / 2, digits)
+        last_val = round(float(tick.last), digits) if getattr(tick, "last", 0) and float(tick.last) > 0 else mid_val
+        spread_val = round(ask_val - bid_val, digits)
         spread_points = round(spread_val / point, 1) if point > 0 else 0
         now_ms = int(time.time() * 1000)
         tick_time_ms = int(tick.time_msc) if getattr(tick, "time_msc", 0) else int(tick.time) * 1000
@@ -151,13 +161,16 @@ def get_mt5_payload(symbol: str = DEFAULT_SYMBOL, count: int = DEFAULT_CANDLES) 
 
         return {
             "ok": True,
+            "source": "MT5_REAL",
             "symbol": normalized_symbol,
             "mt5Symbol": broker_symbol,
             "broker": getattr(acc_info, "server", "MT5 Terminal") if acc_info else "MT5 Terminal",
             "login": getattr(acc_info, "login", None) if acc_info else None,
-            "bid": float(tick.bid),
-            "ask": float(tick.ask),
-            "mid": round((float(tick.bid) + float(tick.ask)) / 2, digits),
+            "bid": bid_val,
+            "ask": ask_val,
+            "mid": mid_val,
+            "price": mid_val,
+            "last": last_val,
             "spread": spread_val,
             "spreadPoints": spread_points,
             "digits": digits,
@@ -188,9 +201,9 @@ class AuraBridgeHandler(BaseHTTPRequestHandler):
         path = parsed.path
         query = parse_qs(parsed.query)
 
-        if path == "/market":
+        if path in ("/market", "/api/market"):
             sym = query.get("symbol", [DEFAULT_SYMBOL])[0]
-            raw_count = query.get("count", [str(DEFAULT_CANDLES)])[0]
+            raw_count = query.get("count", query.get("limit", [str(DEFAULT_CANDLES)]))[0]
             try:
                 count = int(raw_count)
             except ValueError:
@@ -199,7 +212,7 @@ class AuraBridgeHandler(BaseHTTPRequestHandler):
             payload = get_mt5_payload(sym, count)
             self._send_json(payload, 200 if payload.get("ok") else 503)
 
-        elif path in ("/", "/health"):
+        elif path in ("/", "/health", "/api/health"):
             self._send_json(
                 {
                     "ok": True,

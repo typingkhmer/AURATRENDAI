@@ -969,7 +969,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span id="mt5FeedWarningPill" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300">
-                PAXG PROXY ≠ MT5 SPOT
+                GOLD SPOT / MT5 BRIDGE
               </span>
               <button onclick="openInstantAnalysisPlan()" class="text-amber-400 hover:underline font-bold">
                 Open Plan Setup →
@@ -1278,7 +1278,114 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
               </div>
             </div>
 
-            <div class="rounded-xl bg-aura-card border border-aura-border p-3">
+            
+            <!-- TECHNICAL ANALYSIS PANEL (RSI 14, MACD, EMA 20/50/200, ATR 14 + MTF M5/M15/H1/H4) -->
+            <div id="auraTechnicalAnalysisCard" class="rounded-xl bg-aura-card border border-amber-500/35 p-3 space-y-2.5 text-[11px] font-khmer">
+              <div class="flex items-center justify-between border-b border-aura-border pb-1.5">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-mono text-[10px] font-extrabold text-amber-400 uppercase tracking-wider">TECHNICAL ANALYSIS</span>
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-mono font-bold">LIVE DATA</span>
+                </div>
+                <span id="taHeaderMeta" class="text-[10px] font-mono text-slate-400">XAUUSD • Closed Candle • M5</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+                <div class="bg-aura-bg border border-aura-border rounded-lg p-2">
+                  <div class="flex items-center justify-between text-slate-400 text-[9px]">
+                    <span>RSI (14)</span>
+                    <span id="taRsiBias" class="font-bold text-slate-300">--</span>
+                  </div>
+                  <div id="taRsiVal" class="text-xs font-extrabold text-white mt-0.5">--</div>
+                  <div id="taRsiSub" class="text-[9.5px] text-slate-400 font-khmer truncate">Neutral / Overbought / Oversold</div>
+                </div>
+
+                <div class="bg-aura-bg border border-aura-border rounded-lg p-2">
+                  <div class="flex items-center justify-between text-slate-400 text-[9px]">
+                    <span>MACD (12,26,9)</span>
+                    <span id="taMacdBias" class="font-bold text-slate-300">--</span>
+                  </div>
+                  <div id="taMacdVal" class="text-xs font-extrabold text-white mt-0.5">--</div>
+                  <div id="taMacdSub" class="text-[9.5px] text-slate-400 font-mono truncate">MACD / Signal / Hist</div>
+                </div>
+
+                <div class="bg-aura-bg border border-aura-border rounded-lg p-2">
+                  <div class="flex items-center justify-between text-slate-400 text-[9px]">
+                    <span>EMA (20 / 50 / 200)</span>
+                    <span id="taEmaBias" class="font-bold text-slate-300">--</span>
+                  </div>
+                  <div id="taEmaVal" class="text-xs font-extrabold text-white mt-0.5">--</div>
+                  <div id="taEmaSub" class="text-[9.5px] text-slate-400 font-mono truncate">20 / 50 / 200 Alignment</div>
+                </div>
+
+                <div class="bg-aura-bg border border-aura-border rounded-lg p-2">
+                  <div class="flex items-center justify-between text-slate-400 text-[9px]">
+                    <span>ATR (14)</span>
+                    <span id="taAtrBias" class="font-bold text-amber-300">--</span>
+                  </div>
+                  <div id="taAtrVal" class="text-xs font-extrabold text-amber-300 mt-0.5">--</div>
+                  <div id="taAtrSub" class="text-[9.5px] text-slate-400 font-khmer truncate">Volatility / SL Distance</div>
+                </div>
+              </div>
+
+              <div class="bg-aura-bg border border-aura-border rounded-lg p-2 space-y-1">
+                <div class="text-[9.5px] font-mono font-bold text-amber-400 uppercase">MULTI-TIMEFRAME INDICATORS</div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left font-mono text-[10px] border-collapse">
+                    <thead>
+                      <tr class="text-slate-400 border-b border-aura-border">
+                        <th class="py-1 pr-1">Indicator</th>
+                        <th class="py-1 px-1 text-center">M5</th>
+                        <th class="py-1 px-1 text-center">M15</th>
+                        <th class="py-1 px-1 text-center">H1</th>
+                        <th class="py-1 pl-1 text-center">H4</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-aura-border/50 text-slate-200">
+                      <tr>
+                        <td class="py-1 pr-1 text-slate-400">RSI</td>
+                        <td id="taMtfRsiM5" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfRsiM15" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfRsiH1" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfRsiH4" class="py-1 pl-1 text-center">--</td>
+                      </tr>
+                      <tr>
+                        <td class="py-1 pr-1 text-slate-400">MACD</td>
+                        <td id="taMtfMacdM5" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfMacdM15" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfMacdH1" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfMacdH4" class="py-1 pl-1 text-center">--</td>
+                      </tr>
+                      <tr>
+                        <td class="py-1 pr-1 text-slate-400">EMA Trend</td>
+                        <td id="taMtfEmaM5" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfEmaM15" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfEmaH1" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfEmaH4" class="py-1 pl-1 text-center">--</td>
+                      </tr>
+                      <tr>
+                        <td class="py-1 pr-1 text-slate-400">ATR</td>
+                        <td id="taMtfAtrM5" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfAtrM15" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfAtrH1" class="py-1 px-1 text-center">--</td>
+                        <td id="taMtfAtrH4" class="py-1 pl-1 text-center">--</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="bg-aura-bg/90 border border-amber-500/25 rounded-lg p-2 space-y-0.5">
+                <div class="flex items-center justify-between font-mono text-[9.5px]">
+                  <span class="text-amber-400 font-bold">TECHNICAL SUMMARY</span>
+                  <span id="taSummaryBadge" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">WAIT FOR CONFIRMATION</span>
+                </div>
+                <div id="taSummaryKh" class="text-[10.5px] text-slate-200 leading-snug">
+                  មិនទាន់មានទិន្នន័យគ្រប់គ្រាន់សម្រាប់បង្ហាញទិសដៅ។
+                </div>
+              </div>
+            </div>
+
+<div class="rounded-xl bg-aura-card border border-aura-border p-3">
               <div class="flex items-center justify-between mb-2">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Strict Signal Gate (6 Factors)</span>
                 <span class="text-[10px] text-amber-400 font-mono">1H PLAN ENABLED</span>
@@ -1316,7 +1423,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             </div>
             <h1 class="text-2xl font-extrabold text-white tracking-tight">Institutional Gold & Forex Terminal</h1>
             <p class="text-xs text-slate-400 mt-1 font-khmer">
-              ភ្ជាប់ Real OHLCV Candles, Binance PAXG/USDT Proxy & BTC, Key Levels (Major S/R), Multi-Timeframe Confluence (M5, M15, 1H, 4H), Dedicated 1H PLAN Auto-Signal (SELL/BUY NOW, WAIT, CONFIRMED) និងរក្សាប្រវត្តិ SL/TP ក្នុង Live AI Signals ជារៀងរហូត។
+              ភ្ជាប់ Real OHLCV Candles, MT5 Bridge & TwelveData XAU/USD, Key Levels (Major S/R), Multi-Timeframe Confluence (M5, M15, 1H, 4H), Dedicated 1H PLAN Auto-Signal (SELL/BUY NOW, WAIT, CONFIRMED) និងរក្សាប្រវត្តិ SL/TP ក្នុង Live AI Signals ជារៀងរហូត។
             </p>
           </div>
           <div class="flex items-center gap-2.5 flex-wrap">
@@ -1359,9 +1466,9 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="bg-aura-card border border-aura-border rounded-xl p-4">
-            <div class="text-[11px] text-slate-400 font-semibold uppercase">PAXGUSDT (Gold Proxy)</div>
+            <div class="text-[11px] text-slate-400 font-semibold uppercase">XAUUSD (Spot / MT5)</div>
             <div id="overviewGoldPrice" class="text-2xl font-extrabold font-mono text-amber-400 mt-1">--</div>
-            <div id="overviewGoldSub" class="text-[11px] text-slate-400 mt-1">Binance PAXG/USDT Real Feed</div>
+            <div id="overviewGoldSub" class="text-[11px] text-slate-400 mt-1">MT5 Bridge / TwelveData XAU/USD</div>
           </div>
           <div class="bg-aura-card border border-aura-border rounded-xl p-4">
             <div class="text-[11px] text-slate-400 font-semibold uppercase">Real Trade Win Rate</div>
@@ -2346,7 +2453,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
     const SYMBOLS = {
       XAUUSD: {
         name: 'GTC MT5 • Spot XAU/USD (Live Broker / Spot Feed)',
-        binanceSymbol: 'PAXGUSDT',
+        binanceSymbol: null,
         twelveSymbol: 'XAU/USD',
         decimals: 2,
         step: 0.1,
@@ -2361,7 +2468,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
         isLive: false,
         isProxy: true,
         isMt5Real: false,
-        sourceLabel: 'Waiting for MT5 Bridge or Market Feed...'
+        sourceLabel: 'MT5 Bridge (127.0.0.1:8765) / TwelveData XAU/USD'
       },
       BTCUSD: {
         name: 'Bitcoin / USD (MT5 / Binance BTC/USDT Real)',
@@ -2913,7 +3020,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
           cfg.isProxy = symbolKey === 'XAUUSD';
           cfg.lastTimestamp = Date.now();
           cfg.lastCandleTimestamp = candles[candles.length - 1].time;
-          cfg.sourceLabel = symbolKey === 'XAUUSD' ? 'Binance PAXGUSDT (Fallback Proxy — Run mt5_bridge.py for MT5 Spot)' : `Binance ${cfg.binanceSymbol}`;
+          cfg.sourceLabel = symbolKey === 'XAUUSD' ? 'Run mt5_bridge.py or set twelveDataApiKey for Spot XAU/USD' : `Binance ${cfg.binanceSymbol}`;
         }
         return candles;
       }
@@ -3025,7 +3132,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
           warnPill.classList.remove('hidden');
           warnPill.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-mono text-emerald-300 font-bold';
           warnPill.textContent = '✓ MT5 REAL SPOT FEED';
-        } else if (STATE.symbol === 'XAUUSD' && cfg.isProxy) {
+        } else if (false) {
           warnPill.classList.remove('hidden');
           warnPill.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300';
           warnPill.textContent = 'PAXG PROXY (RUN mt5_bridge.py FOR SPOT)';
@@ -3043,7 +3150,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             const mt5Res = await tryFetchFromMt5Bridge(k, '5m');
             if (mt5Res) return;
 
-            if (cfg.binanceSymbol && !(k === 'XAUUSD' && API_CONFIG.twelveDataApiKey)) {
+            if (cfg.binanceSymbol) {
               const r = await fetch(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=${cfg.binanceSymbol}`, { cache: 'no-store' });
               if (r.ok) {
                 const j = await r.json();
@@ -6978,7 +7085,6 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     }
   }
 
-  // 1. Single Active Signal Lock: NEVER generate a new signal if ANY signal on the symbol is PENDING or ACTIVE
   const _origRecordSignalV4 = recordNewConfirmedSignalToLedger;
   recordNewConfirmedSignalToLedger = function(plan, symbolKey, tf, cfg) {
     if (!plan || !plan.isValidSignal || plan.entry === null || plan.sl === null || plan.tp === null) return null;
@@ -7000,7 +7106,6 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     return rec;
   };
 
-  // 2. Strict Entry Cross Validation + Intrabar Order + Telegram Alert on TP/SL
   const _origEvalLedgerV4 = evaluatePermanentLedgerWithCandles;
   evaluatePermanentLedgerWithCandles = function(symbolKey, closedCandles, livePrice) {
     const beforeStates = new Map((STATE.permanentLedger || []).map(s => [s.auraId, s.outcome]));
@@ -7020,7 +7125,6 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     savePermanentSignalLedger(STATE.permanentLedger);
   };
 
-  // Fix Backtest Loop: iterate i++ so candles are never accidentally skipped
   runEnhancedBacktestEngine = function() {
     const closedCandles = getClosedCandles(STATE.candles);
     if (!closedCandles || closedCandles.length < 45) {
@@ -7133,203 +7237,218 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     const oosEl = document.getElementById('btOosWf');
     if (expEl) expEl.textContent = fullRes.expectancy !== null ? `${fullRes.expectancy >= 0 ? '+' : ''}$${fullRes.expectancy.toFixed(2)}` : 'N/A';
     if (oosEl) oosEl.textContent = oosRes.winRate !== null ? `OOS ${oosRes.winRate}% (${oosRes.trades}T)` : '0 OOS Trades';
-    showToast(`Backtest រួចរាល់: ${fullRes.trades} trades (BUY ${fullRes.buyTrades} / SELL ${fullRes.sellTrades})`, 'emerald');
+    showToast(`Backtest (Entry-Validated + OOS): ${fullRes.trades} trades`, 'emerald');
   };
 
-  // 3. Clear Market Entry Guide Card in Khmer (WAIT / BUY NOW / SELL NOW, Entry, SL, TP, Risk %, Technical Reason)
-  function ensureMarketEntryGuideCard() {
-    if (document.getElementById('khmerMarketEntryGuideCard')) return;
+  function ensureKhmerMarketEntryGuideCard() {
+    if (document.getElementById('auraKhmerMarketGuideCard')) return;
     const deskSidebar = document.getElementById('auraDeskSidebar');
-    const deskPlanCard = document.getElementById('deskPlanCard');
-    if (!deskSidebar || !deskPlanCard) return;
+    if (!deskSidebar) return;
+    const container = deskSidebar.querySelector('.p-3\.5.space-y-3\.5') || deskSidebar;
 
-    const guideCard = document.createElement('div');
-    guideCard.id = 'khmerMarketEntryGuideCard';
-    guideCard.className = 'rounded-xl bg-gradient-to-br from-amber-500/12 via-aura-card to-blue-500/10 border border-amber-500/45 p-3.5 space-y-2.5 shadow-lg font-khmer';
-    guideCard.innerHTML = `
-      <div class="flex items-center justify-between gap-2 border-b border-aura-border/80 pb-2">
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs font-extrabold text-amber-300">🧭 ផ្ទាំងណែនាំចូលផ្សារ (ENTRY GUIDE)</span>
-        </div>
-        <span id="guideActionBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40">
-          WAIT
-        </span>
+    const card = document.createElement('div');
+    card.id = 'auraKhmerMarketGuideCard';
+    card.className = 'rounded-xl bg-aura-card border border-amber-500/35 p-3 space-y-2 text-[11px] font-khmer shadow-lg';
+    card.innerHTML = `
+      <div class="flex items-center justify-between border-b border-aura-border pb-1.5">
+        <span class="font-bold text-amber-400">🧭 ស្ថានភាពទីផ្សារ និងការណែនាំចូលផ្សារ (KH)</span>
+        <span id="khGuideStatusBadge" class="text-[9.5px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">WAIT</span>
       </div>
-
-      <div class="flex items-center justify-between gap-2">
-        <div id="guideActionHeadline" class="text-sm font-extrabold text-white">
-          ⏳ WAIT — រង់ចាំការបញ្ជាក់បន្ថែម
-        </div>
-        <div id="guideRiskPctBadge" class="text-[11px] font-mono font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded">
-          ហានិភ័យ (Risk): --%
-        </div>
+      <div id="khGuideMarketSummary" class="text-slate-200 leading-relaxed bg-aura-bg border border-aura-border rounded-lg p-2">
+        កំពុងវិភាគស្ថានភាពទីផ្សារបច្ចុប្បន្ន...
       </div>
-
-      <div class="grid grid-cols-3 gap-1.5 text-center font-mono bg-aura-bg/95 border border-aura-border rounded-lg p-2">
-        <div>
-          <span class="text-[9px] text-slate-400 block">ENTRY</span>
-          <b id="guideEntryVal" class="text-xs font-extrabold text-white">--</b>
-        </div>
-        <div>
-          <span class="text-[9px] text-rose-400 block">STOP LOSS (SL)</span>
-          <b id="guideSlVal" class="text-xs font-extrabold text-rose-400">--</b>
-        </div>
-        <div>
-          <span class="text-[9px] text-emerald-400 block">TARGET (TP1)</span>
-          <b id="guideTpVal" class="text-xs font-extrabold text-emerald-400">--</b>
-        </div>
+      <div id="khGuideActionAdvice" class="text-amber-200 leading-relaxed bg-amber-500/10 border border-amber-500/25 rounded-lg p-2 font-semibold">
+        កំពុងកំណត់ចំណុចចូល Entry, SL និង TP...
       </div>
-
-      <div class="bg-aura-bg/85 border border-aura-border rounded-lg p-2.5 space-y-1">
-        <div class="text-[10px] font-bold text-amber-400">មូលហេតុបច្ចេកទេស (TECHNICAL REASON):</div>
-        <p id="guideReasonKh" class="text-[11.5px] text-slate-200 leading-relaxed">
-          កំពុងត្រួតពិនិត្យរចនាសម្ព័ន្ធទីផ្សារ (M15/M5/M1), Key Levels, Liquidity Sweep និងទៀនបិទបញ្ជាក់...
-        </p>
-      </div>
-
-      <div class="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-        <span id="guideLockStatus">🔒 Signal Lock: READY</span>
-        <span id="guideUpdatedTime">ម៉ោង: --</span>
+      <div class="text-[10px] text-slate-400 flex items-center justify-between font-mono pt-0.5">
+        <span>TG AUTO-PUSH: ON</span>
+        <span id="khGuideTimeLabel">--</span>
       </div>
     `;
-
-    deskPlanCard.parentNode.insertBefore(guideCard, deskPlanCard);
+    container.insertBefore(card, container.firstChild);
   }
 
   function updateKhmerMarketEntryGuideCard() {
-    ensureMarketEntryGuideCard();
+    ensureKhmerMarketEntryGuideCard();
     const plan = STATE.tradePlan;
     const cfg = SYMBOLS[STATE.symbol] || SYMBOLS.XAUUSD;
     const d = cfg.decimals;
+    const badgeEl = document.getElementById('khGuideStatusBadge');
+    const sumEl = document.getElementById('khGuideMarketSummary');
+    const advEl = document.getElementById('khGuideActionAdvice');
+    const timeEl = document.getElementById('khGuideTimeLabel');
 
-    const badgeEl = document.getElementById('guideActionBadge');
-    const headEl = document.getElementById('guideActionHeadline');
-    const riskEl = document.getElementById('guideRiskPctBadge');
-    const entryEl = document.getElementById('guideEntryVal');
-    const slEl = document.getElementById('guideSlVal');
-    const tpEl = document.getElementById('guideTpVal');
-    const reasonEl = document.getElementById('guideReasonKh');
-    const lockEl = document.getElementById('guideLockStatus');
-    const timeEl = document.getElementById('guideUpdatedTime');
+    if (timeEl) timeEl.textContent = formatKhmerTime(Date.now());
+    if (!plan || !sumEl || !advEl) return;
 
-    const activeSig = (STATE.permanentLedger || []).find(
-      s => s.symbol === STATE.symbol && (s.outcome === 'PENDING' || s.outcome === 'ACTIVE')
-    );
-
-    if (lockEl) {
-      if (activeSig) {
-        lockEl.textContent = `🔒 កំពុងរត់ ${activeSig.auraId} (${activeSig.dir} • ${activeSig.outcome})`;
-        lockEl.className = 'text-amber-300 font-bold';
-      } else {
-        lockEl.textContent = '🔓 Signal Lock: ទំនេរ (រង់ចាំ Signal ថ្មី)';
-        lockEl.className = 'text-emerald-400 font-bold';
-      }
-    }
-
-    if (timeEl) {
-      timeEl.textContent = formatKhmerTime(Date.now());
-    }
-
-    const isValid = Boolean(plan && plan.isValidSignal && plan.entry !== null && plan.sl !== null && plan.tp !== null);
-    const curPx = cfg.price !== null ? cfg.price : (plan?.entry || 0);
-    const avgAtr = plan?.atr14 || cfg.step * 5;
-    const nearEntryNow = isValid && Math.abs(curPx - plan.entry) <= Math.max(avgAtr * 0.75, cfg.step * 4);
-
-    let decisionCode = 'WAIT';
-    let headlineKh = '⏳ WAIT — មិនទាន់គួរចូលផ្សារទេ';
-    let badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40';
-
-    if (isValid && plan.direction === 'BUY' && nearEntryNow) {
-      decisionCode = 'BUY NOW';
-      headlineKh = '🟢 BUY NOW — អាចពិចារណាចូលទិញបាន';
-      badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-emerald-500/25 text-emerald-300 border border-emerald-400/60';
-    } else if (isValid && plan.direction === 'SELL' && nearEntryNow) {
-      decisionCode = 'SELL NOW';
-      headlineKh = '🔴 SELL NOW — អាចពិចារណាចូលលក់បាន';
-      badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-rose-500/25 text-rose-300 border border-rose-400/60';
-    } else if (isValid && plan.direction) {
-      decisionCode = `WAIT ${plan.direction}`;
-      headlineKh = `⏳ WAIT (${plan.direction}) — រង់ចាំតម្លៃមកដល់ Entry Zone`;
-      badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-blue-500/20 text-blue-300 border border-blue-400/50';
-    }
+    const valid = Boolean(plan.isValidSignal && plan.entry !== null && plan.sl !== null && plan.tp !== null);
+    const stg = plan.executionStage?.shortStage || 'WAIT';
+    const curPx = cfg.price !== null ? cfg.price.toFixed(d) : '--';
 
     if (badgeEl) {
-      badgeEl.textContent = decisionCode;
-      badgeEl.className = badgeCls;
-    }
-    if (headEl) headEl.textContent = headlineKh;
-
-    const accRiskPct = parseFloat(document.getElementById('calcRiskPct')?.value) || 2;
-    const moveRiskPct = (plan && plan.slPct) ? Number(plan.slPct).toFixed(2) : '--';
-    if (riskEl) {
-      riskEl.textContent = `ហានិភ័យ (Risk): ${accRiskPct}% (SL ~${moveRiskPct}%)`;
+      badgeEl.textContent = valid ? `${plan.direction} • ${stg}` : `${stg} (${plan.confluenceScore100 || 0}/100)`;
+      badgeEl.className = valid
+        ? (plan.direction === 'BUY'
+          ? 'text-[9.5px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-extrabold'
+          : 'text-[9.5px] font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-extrabold')
+        : 'text-[9.5px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold';
     }
 
-    if (entryEl) entryEl.textContent = (plan && plan.entry !== null) ? Number(plan.entry).toFixed(d) : '--';
-    if (slEl) slEl.textContent = (plan && plan.sl !== null) ? Number(plan.sl).toFixed(d) : '--';
-    if (tpEl) tpEl.textContent = (plan && plan.tp !== null) ? Number(plan.tp).toFixed(d) : '--';
+    sumEl.textContent = `គូ ${STATE.symbol} (${STATE.timeframe}) • តម្លៃបច្ចុប្បន្ន: ${curPx} • ${STATE.m15DirectionBrain?.summaryKh || 'កំពុងស្កេន M15'} • ${STATE.m5EntryBrain?.summaryKh || 'កំពុងស្កេន M5'}`;
 
-    if (reasonEl) {
-      const m15Txt = STATE.m15DirectionBrain?.summaryKh || 'កំពុងពិនិត្យ M15';
-      const m5Txt = STATE.m5EntryBrain?.summaryKh || 'កំពុងពិនិត្យ M5';
-      const m1Txt = STATE.m1PrecisionBrain?.summaryKh || 'កំពុងពិនិត្យ M1';
-      const scoreVal = plan?.confluenceScore100 ?? 0;
-      const baseNote = plan?.predictiveScenarioKh || plan?.storyKh || 'កំពុងវិភាគទៀនបិទ និងតំបន់សំខាន់។';
-      reasonEl.innerHTML = `<b>ពិន្ទុបច្ចេកទេស: ${scoreVal}/100</b> • ${baseNote}<br/><span class="text-[10.5px] text-slate-400 font-mono">${m15Txt} | ${m5Txt} | ${m1Txt}</span>`;
+    if (valid) {
+      advEl.textContent = `✅ ណែនាំចូល ${plan.direction} នៅ Entry ${plan.entry.toFixed(d)} | កាត់ខាត SL ${plan.sl.toFixed(d)} (-${plan.slPct.toFixed(2)}%) | គោលដៅ TP1 ${plan.tp.toFixed(d)} (+${plan.tpPct.toFixed(2)}%)។ ប្រព័ន្ធបានផ្ញើ Signal ទៅ Telegram ដោយស្វ័យប្រវត្តិ។`;
+    } else {
+      advEl.textContent = `⏳ មិនទាន់ចូលផ្សារភ្លាមទេ (${stg})៖ ${plan.predictiveScenarioKh || 'រង់ចាំតម្លៃចូលដល់ Zone និងបិទទៀនបញ្ជាក់ច្បាស់លាស់ជាមុនសិន។'}`;
     }
   }
 
-  if (typeof updateDeskUI === 'function') {
-    const _prevUpdateDeskV4 = updateDeskUI;
-    updateDeskUI = function() {
-      _prevUpdateDeskV4();
-      updateKhmerMarketEntryGuideCard();
-    };
-  }
+  const _origUpdateDeskV4 = updateDeskUI;
+  updateDeskUI = function() {
+    _origUpdateDeskV4();
+    updateKhmerMarketEntryGuideCard();
+  };
 
-  if (typeof buildImmutableSignalCardHtml === 'function') {
-    const _prevCardBuilder = buildImmutableSignalCardHtml;
-    buildImmutableSignalCardHtml = function(sig) {
-      const rawCard = _prevCardBuilder(sig);
-      const khTime = sig.khmerTimestamp || formatKhmerTime(sig.createdTs || Date.now());
-      return rawCard.replace(
-        '<span>${sig.createdAt}</span>'.replace('${sig.createdAt}', sig.createdAt || ''),
-        `<span>🕒 ${khTime}</span>`
-      );
-    };
-  }
-
-  async function runContinuousBackgroundEngine() {
+  setInterval(() => {
     try {
-      if (typeof refreshCurrentMarketData === 'function') {
-        await refreshCurrentMarketData();
-      }
-      if (typeof refreshAllWatchlistPrices === 'function') {
-        await refreshAllWatchlistPrices();
+      const closed = getClosedCandles(STATE.candles);
+      if (closed && closed.length > 0 && SYMBOLS[STATE.symbol]?.price !== null) {
+        evaluatePermanentLedgerWithCandles(STATE.symbol, closed, SYMBOLS[STATE.symbol].price);
       }
       updateKhmerMarketEntryGuideCard();
     } catch (e) {}
-  }
+  }, AURA_V4_CFG.bgScanMs);
 
   window.addEventListener('DOMContentLoaded', () => {
-    ensureMarketEntryGuideCard();
+    ensureKhmerMarketEntryGuideCard();
     updateKhmerMarketEntryGuideCard();
-
-    for (const sig of (STATE.permanentLedger || [])) {
-      if (sig && (sig.outcome === 'PENDING' || sig.outcome === 'ACTIVE')) {
-        pushSignalToTelegramOnce(sig, 'NEW_SIGNAL');
-      }
-    }
-
-    setInterval(runContinuousBackgroundEngine, AURA_V4_CFG.bgScanMs);
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      runContinuousBackgroundEngine();
-    }
   });
 })();
+
+function updateTechnicalAnalysisPanel() {
+  const cfg = SYMBOLS[STATE.symbol] || SYMBOLS.XAUUSD;
+  const d = cfg.decimals;
+  const closed = getClosedCandles(STATE.candles);
+  const setTxt = (id, val, cls = null) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = val;
+    if (cls) el.className = cls;
+  };
+
+  setTxt('taHeaderMeta', `${STATE.symbol} • Closed Candle • ${STATE.timeframe}`);
+
+  if (!closed || closed.length < 25) {
+    setTxt('taRsiVal', '--');
+    setTxt('taMacdVal', '--');
+    setTxt('taEmaVal', '--');
+    setTxt('taAtrVal', '--');
+    setTxt('taSummaryBadge', 'WAIT FOR DATA', 'px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold');
+    setTxt('taSummaryKh', 'មិនទាន់មានទិន្នន័យគ្រប់គ្រាន់សម្រាប់បង្ហាញទិសដៅ។');
+    return;
+  }
+
+  const closes = closed.map(c => c.close);
+  const rsi = computeRSI(closes, 14);
+  const macd = computeMACD(closes);
+  const ema20Arr = computeEMA(closes, 20);
+  const ema50Arr = computeEMA(closes, 50);
+  const ema200Arr = computeEMA(closes, Math.min(200, closes.length));
+  const atr = computeATR(closed, 14);
+
+  const e20 = ema20Arr[ema20Arr.length - 1];
+  const e50 = ema50Arr[ema50Arr.length - 1];
+  const e200 = ema200Arr[ema200Arr.length - 1];
+
+  let rsiBias = 'NEUTRAL';
+  let rsiSub = 'តម្លៃកណ្ដាល (30–70)';
+  let rsiCls = 'text-slate-300 font-bold';
+  if (rsi >= 70) {
+    rsiBias = 'OVERBOUGHT';
+    rsiSub = 'តំបន់ទិញច្រើនពេក (≥70)';
+    rsiCls = 'text-rose-400 font-bold';
+  } else if (rsi <= 30) {
+    rsiBias = 'OVERSOLD';
+    rsiSub = 'តំបន់លក់ច្រើនពេក (≤30)';
+    rsiCls = 'text-emerald-400 font-bold';
+  } else if (rsi > 55) {
+    rsiBias = 'BULLISH';
+    rsiCls = 'text-emerald-400 font-bold';
+  } else if (rsi < 45) {
+    rsiBias = 'BEARISH';
+    rsiCls = 'text-rose-400 font-bold';
+  }
+  setTxt('taRsiBias', rsiBias, rsiCls);
+  setTxt('taRsiVal', `${rsi.toFixed(1)}`);
+  setTxt('taRsiSub', rsiSub);
+
+  const macdBias = macd.hist > 0 ? 'BULLISH' : (macd.hist < 0 ? 'BEARISH' : 'FLAT');
+  setTxt('taMacdBias', macdBias, macd.hist > 0 ? 'text-emerald-400 font-bold' : (macd.hist < 0 ? 'text-rose-400 font-bold' : 'text-slate-300 font-bold'));
+  setTxt('taMacdVal', `${macd.hist >= 0 ? '+' : ''}${macd.hist.toFixed(d)}`);
+  setTxt('taMacdSub', `M:${macd.macd.toFixed(d)} S:${macd.signal.toFixed(d)}`);
+
+  const emaBull = e20 > e50 && e50 >= e200;
+  const emaBear = e20 < e50 && e50 <= e200;
+  const emaBias = emaBull ? 'BULLISH' : (emaBear ? 'BEARISH' : 'MIXED');
+  setTxt('taEmaBias', emaBias, emaBull ? 'text-emerald-400 font-bold' : (emaBear ? 'text-rose-400 font-bold' : 'text-amber-300 font-bold'));
+  setTxt('taEmaVal', `${e20.toFixed(d)} / ${e50.toFixed(d)}`);
+  setTxt('taEmaSub', `EMA200: ${e200.toFixed(d)}`);
+
+  setTxt('taAtrBias', 'VOLATILITY', 'text-amber-300 font-bold');
+  setTxt('taAtrVal', `${atr.toFixed(d)}`);
+  setTxt('taAtrSub', `កម្រិតប្រែប្រួល 14 ទៀនបិទ`);
+
+  const tfKeys = ['5m', '15m', '1H', '4H'];
+  const colSuffix = { '5m': 'M5', '15m': 'M15', '1H': 'H1', '4H': 'H4' };
+  let buyVotes = 0;
+  let sellVotes = 0;
+
+  tfKeys.forEach(tfk => {
+    const sfx = colSuffix[tfk];
+    const cArr = (tfk === STATE.timeframe ? STATE.candles : STATE.mtfCache?.[`${STATE.symbol}_${tfk}`]) || [];
+    const cClosed = getClosedCandles(cArr);
+    if (!cClosed || cClosed.length < 15) {
+      setTxt(`taMtfRsi${sfx}`, '--');
+      setTxt(`taMtfMacd${sfx}`, '--');
+      setTxt(`taMtfEma${sfx}`, '--');
+      setTxt(`taMtfAtr${sfx}`, '--');
+      return;
+    }
+    const cs = cClosed.map(x => x.close);
+    const rVal = computeRSI(cs, 14);
+    const mVal = computeMACD(cs);
+    const e20v = computeEMA(cs, 20);
+    const e50v = computeEMA(cs, 50);
+    const aVal = computeATR(cClosed, 14);
+
+    const isBullTf = e20v[e20v.length - 1] > e50v[e50v.length - 1] && mVal.hist >= 0;
+    const isBearTf = e20v[e20v.length - 1] < e50v[e50v.length - 1] && mVal.hist <= 0;
+    if (isBullTf) buyVotes++;
+    if (isBearTf) sellVotes++;
+
+    setTxt(`taMtfRsi${sfx}`, `${rVal.toFixed(0)}`, rVal >= 70 ? 'py-1 px-1 text-center text-rose-400 font-bold' : (rVal <= 30 ? 'py-1 px-1 text-center text-emerald-400 font-bold' : 'py-1 px-1 text-center text-slate-200'));
+    setTxt(`taMtfMacd${sfx}`, mVal.hist >= 0 ? 'BULL' : 'BEAR', mVal.hist >= 0 ? 'py-1 px-1 text-center text-emerald-400 font-bold' : 'py-1 px-1 text-center text-rose-400 font-bold');
+    setTxt(`taMtfEma${sfx}`, e20v[e20v.length - 1] >= e50v[e50v.length - 1] ? 'UP' : 'DN', e20v[e20v.length - 1] >= e50v[e50v.length - 1] ? 'py-1 px-1 text-center text-emerald-400 font-bold' : 'py-1 px-1 text-center text-rose-400 font-bold');
+    setTxt(`taMtfAtr${sfx}`, `${aVal.toFixed(d)}`);
+  });
+
+  if (buyVotes >= 3 && STATE.dataQuality?.ok) {
+    setTxt('taSummaryBadge', 'BULLISH CONFLUENCE', 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold');
+    setTxt('taSummaryKh', `Indicator ស្របទិសឡើង (${buyVotes}/4 TF) • RSI ${rsi.toFixed(1)} • MACD ${macdBias} • EMA20/50/200 • ATR ${atr.toFixed(d)} — រង់ចាំ Structure & Closed Candle បញ្ជាក់មុនចូល។`);
+  } else if (sellVotes >= 3 && STATE.dataQuality?.ok) {
+    setTxt('taSummaryBadge', 'BEARISH CONFLUENCE', 'px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold');
+    setTxt('taSummaryKh', `Indicator ស្របទិសចុះ (${sellVotes}/4 TF) • RSI ${rsi.toFixed(1)} • MACD ${macdBias} • EMA20/50/200 • ATR ${atr.toFixed(d)} — រង់ចាំ Structure & Closed Candle បញ្ជាក់មុនចូល។`);
+  } else {
+    setTxt('taSummaryBadge', 'WAIT FOR CONFIRMATION', 'px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold');
+    setTxt('taSummaryKh', `Indicator មិនទាន់ស្របគ្នាពេញលេញ (BUY ${buyVotes}/4 • SELL ${sellVotes}/4) • RSI ${rsi.toFixed(1)} • MACD ${macdBias} • ATR ${atr.toFixed(d)} — រង់ចាំការបញ្ជាក់។`);
+  }
+}
+
+const _prevUpdateDeskForTA = updateDeskUI;
+updateDeskUI = function() {
+  _prevUpdateDeskForTA();
+  updateTechnicalAnalysisPanel();
+};
 </script>
 
 </body>

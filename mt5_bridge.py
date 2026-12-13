@@ -1,6 +1,4 @@
 
-រូប PY
-mt5_bridge
 import os
 import time
 import threading

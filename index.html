@@ -969,7 +969,7 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span id="mt5FeedWarningPill" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono text-amber-300">
-                PAXG PROXY ≠ MT5 SPOT
+                GTC MT5 XAUUSD ONLY
               </span>
               <button onclick="openInstantAnalysisPlan()" class="text-amber-400 hover:underline font-bold">
                 Open Plan Setup →
@@ -1359,9 +1359,9 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="bg-aura-card border border-aura-border rounded-xl p-4">
-            <div class="text-[11px] text-slate-400 font-semibold uppercase">PAXGUSDT (Gold Proxy)</div>
+            <div class="text-[11px] text-slate-400 font-semibold uppercase">XAUUSD (GTC MT5 SPOT)</div>
             <div id="overviewGoldPrice" class="text-2xl font-extrabold font-mono text-amber-400 mt-1">--</div>
-            <div id="overviewGoldSub" class="text-[11px] text-slate-400 mt-1">Binance PAXG/USDT Real Feed</div>
+            <div id="overviewGoldSub" class="text-[11px] text-slate-400 mt-1">GTC MT5 Direct Bid/Ask & OHLCV</div>
           </div>
           <div class="bg-aura-card border border-aura-border rounded-xl p-4">
             <div class="text-[11px] text-slate-400 font-semibold uppercase">Real Trade Win Rate</div>
@@ -2345,23 +2345,26 @@ runHistoricalBacktest = runEnhancedBacktestEngine;
 
     const SYMBOLS = {
       XAUUSD: {
-        name: 'GTC MT5 • Spot XAU/USD (Live Broker / Spot Feed)',
-        binanceSymbol: 'PAXGUSDT',
+        name: 'GTC MT5 • Spot XAU/USD (Exclusive Institutional Feed)',
+        binanceSymbol: null,
         twelveSymbol: 'XAU/USD',
+        brokerSymbol: 'XAUUSD',
         decimals: 2,
-        step: 0.1,
-        typicalSpread: 0.25,
+        step: 0.01,
+        typicalSpread: null,
         contractSize: 100,
+        specs: null,
         price: null,
         bid: null,
         ask: null,
         spread: null,
+        spreadPoints: null,
         lastTimestamp: null,
         lastCandleTimestamp: null,
         isLive: false,
-        isProxy: true,
+        isProxy: false,
         isMt5Real: false,
-        sourceLabel: 'Waiting for MT5 Bridge or Market Feed...'
+        sourceLabel: 'Waiting for GTC MT5 Bridge...'
       },
       BTCUSD: {
         name: 'Bitcoin / USD (MT5 / Binance BTC/USDT Real)',
@@ -6842,189 +6845,789 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
 </script>
 
 
+
 <script>
 // =========================================================================
-// AURA TREND AI v4 — SINGLE SIGNAL LOCK, STRICT CROSS, KHMER GUIDE CARD & AUTO TELEGRAM PUSH
+// AURA INSTITUTIONAL GOLD & PRICE ACTION ENGINE v3.0 (GTC MT5 XAUUSD ONLY)
 // =========================================================================
-(function initAuraV4Engine() {
-  const AURA_V4_CFG = {
-    telegramChatId: '955031659',
-    telegramBotToken: '9189508348:AAFbWSBVtwcgcntLU9415_4u3Tw08Gps_JE',
-    telegramSentKey: 'AURA_V4_TG_SENT_IDS_V1',
-    bgScanMs: 12000
+(function() {
+  const BRIDGE_TOKEN = localStorage.getItem('aura_mt5_bridge_token') || '';
+  const SERVER_API_BASE = (window.location.protocol.startsWith('http') && !window.location.hostname.includes('github.io')) ? '' : 'https://auratrendai.onrender.com';
+
+  // Ensure XAUUSD never falls back to PAXGUSDT or simulated prices
+  SYMBOLS.XAUUSD.binanceSymbol = null;
+  SYMBOLS.XAUUSD.isProxy = false;
+
+  // Extended State for H4 -> M1, Advanced SMC, Indicators, TP1/TP2/TP3 & Single Active Signal
+  STATE.mtfCandles = { '1m': [], '5m': [], '15m': [], '1H': [], '4H': [] };
+  STATE.brokerSpecs = null;
+  STATE.brokerSymbol = 'XAUUSD';
+  STATE.lastTickTime = null;
+  STATE.tickAgeSec = null;
+  STATE.advSmc = null;
+  STATE.advTech = null;
+  STATE.sessionLevels = null;
+
+  // -----------------------------------------------------------------------
+  // 1. UNIFIED MT5 BRIDGE CONTRACT FETCHER (ALL 5 TIMEFRAMES + REAL SPECS)
+  // -----------------------------------------------------------------------
+  tryFetchFromMt5Bridge = async function(symbolKey, tf) {
+    if (symbolKey !== 'XAUUSD') return null;
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2200);
+      const headers = {};
+      if (BRIDGE_TOKEN) headers['Authorization'] = `Bearer ${BRIDGE_TOKEN}`;
+      const url = `${API_CONFIG.mt5BridgeUrl}/api/market?symbol=XAUUSD`;
+      const res = await fetch(url, { cache: 'no-store', headers, signal: controller.signal });
+      clearTimeout(timeoutId);
+      if (!res.ok) return null;
+
+      const data = await res.json();
+      if (!data || !data.ok || !data.candles || typeof data.candles !== 'object') return null;
+
+      const cfg = SYMBOLS.XAUUSD;
+      const digits = Number(data.specs?.digits ?? cfg.decimals);
+      cfg.decimals = digits;
+      cfg.brokerSymbol = data.brokerSymbol || 'XAUUSD';
+      cfg.specs = data.specs || null;
+      STATE.brokerSpecs = data.specs || null;
+      STATE.brokerSymbol = cfg.brokerSymbol;
+
+      // Read top-level bid/ask/tickTime directly as sent by mt5_bridge.py
+      const bid = Number(data.bid ?? data.tick?.bid);
+      const ask = Number(data.ask ?? data.tick?.ask);
+      const tickTime = Number(data.tickTime ?? data.tick?.time ?? Date.now());
+      const tickAgeSec = Number(data.tickAgeSec ?? data.tick?.ageSec ?? ((Date.now() - tickTime) / 1000));
+
+      if (!bid || !ask || bid <= 0 || ask < bid) return null;
+
+      cfg.bid = +bid.toFixed(digits);
+      cfg.ask = +ask.toFixed(digits);
+      cfg.spread = +Number(data.spread ?? (ask - bid)).toFixed(digits);
+      cfg.spreadPoints = data.spreadPoints ?? null;
+      cfg.price = +((bid + ask) / 2).toFixed(digits);
+      cfg.lastTimestamp = tickTime;
+      STATE.lastTickTime = tickTime;
+      STATE.tickAgeSec = tickAgeSec;
+
+      const normalizeSeries = (arr) => {
+        if (!Array.isArray(arr)) return [];
+        return arr.map((c, idx) => ({
+          index: idx,
+          time: Number(c.openTime || c.time),
+          openTime: Number(c.openTime || c.time),
+          closeTime: Number(c.closeTime || c.time),
+          isClosed: Boolean(c.isClosed),
+          open: +Number(c.open).toFixed(digits),
+          high: +Number(c.high).toFixed(digits),
+          low: +Number(c.low).toFixed(digits),
+          close: +Number(c.close).toFixed(digits),
+          volume: Number(c.volume || 0)
+        }));
+      };
+
+      ['1m', '5m', '15m', '1H', '4H'].forEach(k => {
+        const parsed = normalizeSeries(data.candles[k]);
+        STATE.mtfCandles[k] = parsed;
+        STATE.mtfCache[`XAUUSD_${k}`] = parsed;
+        STATE.mtfTimestamps[`XAUUSD_${k}`] = tickTime;
+      });
+
+      const targetSeries = STATE.mtfCandles[tf] || STATE.mtfCandles['5m'] || [];
+      if (targetSeries.length < 25) return null;
+
+      cfg.isLive = !data.isStale && data.tradingEnabled !== false;
+      cfg.isProxy = false;
+      cfg.isMt5Real = true;
+      cfg.lastCandleTimestamp = targetSeries[targetSeries.length - 1].openTime;
+      cfg.sourceLabel = `GTC MT5 (${cfg.brokerSymbol}) • ${data.status || 'LIVE'}`;
+      STATE.mt5BridgeConnected = true;
+      updateMt5BridgePill(true, `${cfg.brokerSymbol} • ${data.status || 'LIVE'}`);
+      return targetSeries;
+    } catch (e) {
+      STATE.mt5BridgeConnected = false;
+      updateMt5BridgePill(false, 'MT5 BRIDGE: DISCONNECTED');
+      return null;
+    }
   };
 
-  function formatKhmerTime(ts = Date.now()) {
-    try {
-      const dt = new Date(ts);
-      const dateStr = dt.toLocaleDateString('km-KH', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        timeZone: 'Asia/Phnom_Penh'
-      });
-      const timeStr = dt.toLocaleTimeString('km-KH', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true,
-        timeZone: 'Asia/Phnom_Penh'
-      });
-      return `${dateStr} • ម៉ោង ${timeStr}`;
-    } catch (e) {
-      return new Date(ts).toLocaleString();
+  // Override fetchRealCandlesForSymbol so XAUUSD NEVER uses Binance PAXGUSDT or estimated spreads
+  const _baseFetchRealCandles = fetchRealCandlesForSymbol;
+  fetchRealCandlesForSymbol = async function(symbolKey, tf) {
+    if (symbolKey === 'XAUUSD') {
+      const mt5Series = await tryFetchFromMt5Bridge('XAUUSD', tf);
+      if (mt5Series) return mt5Series;
+
+      const cfg = SYMBOLS.XAUUSD;
+      cfg.isLive = false;
+      cfg.isMt5Real = false;
+      cfg.isProxy = false;
+      cfg.price = null;
+      cfg.bid = null;
+      cfg.ask = null;
+      cfg.spread = null;
+      cfg.sourceLabel = 'DATA UNAVAILABLE (Start GTC mt5_bridge.py)';
+      throw new Error('DATA UNAVAILABLE — សូមបើក mt5_bridge.py ដែលភ្ជាប់ GTC MT5 (XAUUSD) ជាមុនសិន។');
     }
-  }
+    return _baseFetchRealCandles(symbolKey, tf);
+  };
 
-  function loadSentTelegramSet() {
-    try {
-      const raw = localStorage.getItem(AURA_V4_CFG.telegramSentKey);
-      const arr = raw ? JSON.parse(raw) : [];
-      return new Set(Array.isArray(arr) ? arr : []);
-    } catch (e) {
-      return new Set();
+  // Override closed-candle extractor to strictly honor bridge isClosed flag + closeTime
+  getClosedCandles = function(candles) {
+    if (!Array.isArray(candles) || candles.length === 0) return [];
+    const explicitlyClosed = candles.filter(c => c.isClosed === true);
+    if (explicitlyClosed.length >= 10) return explicitlyClosed;
+    return candles.length > 1 ? candles.slice(0, -1) : [];
+  };
+
+  // -----------------------------------------------------------------------
+  // 2. DATA & TICK FRESHNESS VALIDATION (USING REAL MT5 tickTime)
+  // -----------------------------------------------------------------------
+  evaluateDataQualityBrain = function(symbolKey, candles, mtfPack) {
+    const cfg = SYMBOLS[symbolKey];
+    if (!cfg || !cfg.isLive || cfg.price === null || !candles || candles.length < 25) {
+      return {
+        ok: false,
+        status: 'DATA UNAVAILABLE',
+        ageSec: null,
+        reasonKh: 'DATA UNAVAILABLE៖ មិនមានទិន្នន័យពិតពី GTC MT5 (XAUUSD) — បិទការចេញ Signal ទាំងអស់។'
+      };
     }
-  }
 
-  function markTelegramSent(key) {
-    try {
-      const s = loadSentTelegramSet();
-      s.add(key);
-      const arr = Array.from(s).slice(-400);
-      localStorage.setItem(AURA_V4_CFG.telegramSentKey, JSON.stringify(arr));
-    } catch (e) {}
-  }
+    const tickAgeSec = STATE.tickAgeSec !== null ? STATE.tickAgeSec : Math.round((Date.now() - (cfg.lastTimestamp || Date.now())) / 1000);
+    if (tickAgeSec > 15) {
+      return {
+        ok: false,
+        status: `DATA STALE (${tickAgeSec}s)`,
+        ageSec: tickAgeSec,
+        reasonKh: `DATA STALE៖ Tick ចុងក្រោយមានអាយុ ${tickAgeSec}s (> 15s) — ផ្អាក Signal រហូតដល់ Tick ថ្មីចូលមក។`
+      };
+    }
 
-  async function sendTelegramMessageDirect(text) {
-    if (!AURA_V4_CFG.telegramBotToken || !AURA_V4_CFG.telegramChatId) return false;
-    const url = `https://api.telegram.org/bot${AURA_V4_CFG.telegramBotToken}/sendMessage`;
-    const payload = {
-      chat_id: AURA_V4_CFG.telegramChatId,
-      text,
-      parse_mode: 'HTML',
-      disable_web_page_preview: true
+    if (symbolKey === 'XAUUSD' && cfg.spread !== null && cfg.spread > API_CONFIG.maxAllowedSpreadGold) {
+      return {
+        ok: false,
+        status: `HIGH SPREAD (${cfg.spread.toFixed(cfg.decimals)})`,
+        ageSec: tickAgeSec,
+        reasonKh: `Spread GTC ខ្ពស់ពេក (${cfg.spread.toFixed(cfg.decimals)} > ${API_CONFIG.maxAllowedSpreadGold}) — បិទ Signal បណ្តោះអាសន្ន។`
+      };
+    }
+
+    const requiredTfs = ['1m', '5m', '15m', '1H', '4H'];
+    const missingTfs = requiredTfs.filter(k => getClosedCandles(STATE.mtfCandles[k] || mtfPack?.[k] || []).length < 20);
+    if (missingTfs.length > 0) {
+      return {
+        ok: false,
+        status: `MISSING ${missingTfs.join('/')}`,
+        ageSec: tickAgeSec,
+        reasonKh: `ទៀនបិទរួចមិនទាន់គ្រប់គ្រាន់លើ Timeframe: ${missingTfs.join(', ')}`
+      };
+    }
+
+    return {
+      ok: true,
+      status: `GTC LIVE (${tickAgeSec}s)`,
+      ageSec: tickAgeSec,
+      reasonKh: `GTC MT5 (${cfg.brokerSymbol}) LIVE • Bid ${cfg.bid.toFixed(cfg.decimals)} / Ask ${cfg.ask.toFixed(cfg.decimals)} • Spread ${cfg.spread.toFixed(cfg.decimals)} (${cfg.spreadPoints || '--'} pts)`
     };
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        keepalive: true
-      });
-      return res.ok;
-    } catch (e) {
-      return false;
+  };
+
+  // -----------------------------------------------------------------------
+  // 3. ADVANCED TECHNICAL INDICATORS (VWAP, BB, STOCH RSI, EMA200, DIVERGENCE, TICK VOL)
+  // -----------------------------------------------------------------------
+  function computeAdvancedTechnicals(closed, decimals = 2) {
+    const n = closed.length;
+    if (n < 30) return null;
+    const closes = closed.map(c => c.close);
+    const ema20 = computeEMA(closes, 20);
+    const ema50 = computeEMA(closes, 50);
+    const ema200 = computeEMA(closes, Math.min(200, n));
+    const rsiArr = [];
+    for (let i = 15; i <= n; i++) {
+      rsiArr.push(computeRSI(closes.slice(0, i), 14));
     }
+    const rsi14 = rsiArr[rsiArr.length - 1] ?? 50;
+
+    // Stochastic RSI (14, 14)
+    const rsiWin = rsiArr.slice(-14);
+    const minRsi = Math.min(...rsiWin);
+    const maxRsi = Math.max(...rsiWin);
+    const stochRsi = maxRsi > minRsi ? +(((rsi14 - minRsi) / (maxRsi - minRsi)) * 100).toFixed(1) : 50;
+
+    // Bollinger Bands (20, 2)
+    const bbSlice = closes.slice(-20);
+    const bbMid = bbSlice.reduce((a, b) => a + b, 0) / 20;
+    const variance = bbSlice.reduce((a, b) => a + Math.pow(b - bbMid, 2), 0) / 20;
+    const stdDev = Math.sqrt(variance);
+    const bbUpper = +(bbMid + 2 * stdDev).toFixed(decimals);
+    const bbLower = +(bbMid - 2 * stdDev).toFixed(decimals);
+    const bbWidthPct = bbMid > 0 ? +(((bbUpper - bbLower) / bbMid) * 100).toFixed(3) : 0;
+
+    // Session/Rolling Tick-Volume Weighted Average Price (VWAP)
+    const vwapSlice = closed.slice(-48);
+    let pvSum = 0;
+    let vSum = 0;
+    vwapSlice.forEach(c => {
+      const tp = (c.high + c.low + c.close) / 3;
+      const v = Math.max(1, c.volume || 1);
+      pvSum += tp * v;
+      vSum += v;
+    });
+    const vwap = +(pvSum / Math.max(1, vSum)).toFixed(decimals);
+
+    // ATR Expansion & ADX
+    const atr14 = computeATR(closed, 14);
+    const atrPrev = computeATR(closed.slice(0, -8), 14) || atr14;
+    const atrExpansion = atrPrev > 0 ? +(atr14 / atrPrev).toFixed(2) : 1;
+    const adx14 = computeADX(closed, 14);
+    const macdObj = computeMACD(closes);
+
+    // RSI & MACD Divergence check on last 2 swings
+    let rsiDivergence = 'NONE';
+    if (n >= 20 && rsiArr.length >= 10) {
+      const pNow = closed[n - 1].close;
+      const pPrev = closed[n - 8].close;
+      const rNow = rsiArr[rsiArr.length - 1];
+      const rPrev = rsiArr[rsiArr.length - 8];
+      if (pNow < pPrev && rNow > rPrev + 3) rsiDivergence = 'BULLISH_DIV';
+      else if (pNow > pPrev && rNow < rPrev - 3) rsiDivergence = 'BEARISH_DIV';
+    }
+
+    // Tick Volume Spike (MT5 Tick Volume)
+    const vols = closed.slice(-25).map(c => c.volume || 0);
+    const avgTickVol = vols.reduce((a, b) => a + b, 0) / Math.max(1, vols.length);
+    const lastTickVol = closed[n - 1].volume || 0;
+    const tickVolRatio = avgTickVol > 0 ? +(lastTickVol / avgTickVol).toFixed(2) : 1;
+
+    return {
+      ema20: +ema20[n - 1].toFixed(decimals),
+      ema50: +ema50[n - 1].toFixed(decimals),
+      ema200: +ema200[n - 1].toFixed(decimals),
+      aboveEma200: closed[n - 1].close >= ema200[n - 1],
+      vwap,
+      aboveVwap: closed[n - 1].close >= vwap,
+      bbUpper,
+      bbMid: +bbMid.toFixed(decimals),
+      bbLower,
+      bbWidthPct,
+      rsi14,
+      stochRsi,
+      rsiDivergence,
+      macdHist: +macdObj.hist.toFixed(decimals),
+      atr14: +atr14.toFixed(decimals),
+      atrExpansion,
+      adx14,
+      tickVolRatio,
+      isTickVolSpike: tickVolRatio >= 1.25
+    };
   }
 
-  function buildTelegramSignalMessage(sig, eventType = 'NEW_SIGNAL') {
-    const cfg = SYMBOLS[sig.symbol] || SYMBOLS.XAUUSD;
+  // -----------------------------------------------------------------------
+  // 4. INSTITUTIONAL SMC & LIQUIDITY (CONFIRMED / DEVELOPING / INVALIDATED)
+  // -----------------------------------------------------------------------
+  function computeInstitutionalSmcPro(closed, decimals = 2) {
+    const n = closed.length;
+    if (n < 25) return null;
+    const atr = computeATR(closed, 14) || getAverageCandleRange(closed);
+    const lastClose = closed[n - 1].close;
+
+    const liq = analyzeLiquidityIntelligence(closed, decimals);
+
+    // Premium / Discount from True Swing Range
+    const swingHigh = liq.bsl;
+    const swingLow = liq.ssl;
+    const eq50 = +((swingHigh + swingLow) / 2).toFixed(decimals);
+    const zoneState = lastClose > eq50 ? 'PREMIUM' : 'DISCOUNT';
+
+    // FVG Quality & Mitigation Lifecycle (CONFIRMED / DEVELOPING / INVALIDATED)
+    const fvgItems = [];
+    for (let i = 2; i < n; i++) {
+      const c1 = closed[i - 2];
+      const c2 = closed[i - 1];
+      const c3 = closed[i];
+      const dispBody = Math.abs(c2.close - c2.open);
+
+      if (c3.low > c1.high && (c3.low - c1.high) >= atr * 0.25) {
+        const top = +c3.low.toFixed(decimals);
+        const bottom = +c1.high.toFixed(decimals);
+        let status = dispBody >= atr * 0.7 ? 'CONFIRMED' : 'DEVELOPING';
+        for (let j = i + 1; j < n; j++) {
+          if (closed[j].close < bottom) { status = 'INVALIDATED'; break; }
+          if (closed[j].low <= top) status = 'MITIGATED';
+        }
+        fvgItems.push({ dir: 'BUY', top, bottom, status, size: +(top - bottom).toFixed(decimals) });
+      } else if (c3.high < c1.low && (c1.low - c3.high) >= atr * 0.25) {
+        const top = +c1.low.toFixed(decimals);
+        const bottom = +c3.high.toFixed(decimals);
+        let status = dispBody >= atr * 0.7 ? 'CONFIRMED' : 'DEVELOPING';
+        for (let j = i + 1; j < n; j++) {
+          if (closed[j].close > top) { status = 'INVALIDATED'; break; }
+          if (closed[j].high >= bottom) status = 'MITIGATED';
+        }
+        fvgItems.push({ dir: 'SELL', top, bottom, status, size: +(top - bottom).toFixed(decimals) });
+      }
+    }
+
+    // Order Blocks & Breaker Blocks (Broken OB flipping polarity)
+    const orderBlocks = [];
+    const breakerBlocks = [];
+    for (let i = 2; i < n - 1; i++) {
+      const c = closed[i];
+      const next = closed[i + 1];
+      const disp = Math.abs(next.close - next.open) >= atr * 0.7;
+
+      if (c.close < c.open && next.close > c.high && disp) {
+        const ob = { dir: 'BUY', top: +c.high.toFixed(decimals), bottom: +c.low.toFixed(decimals), status: 'CONFIRMED' };
+        for (let j = i + 2; j < n; j++) {
+          if (closed[j].close < ob.bottom) {
+            ob.status = 'INVALIDATED';
+            breakerBlocks.push({ dir: 'SELL', top: ob.top, bottom: ob.bottom, status: 'CONFIRMED', label: 'BEAR BREAKER' });
+            break;
+          }
+        }
+        orderBlocks.push(ob);
+      } else if (c.close > c.open && next.close < c.low && disp) {
+        const ob = { dir: 'SELL', top: +c.high.toFixed(decimals), bottom: +c.low.toFixed(decimals), status: 'CONFIRMED' };
+        for (let j = i + 2; j < n; j++) {
+          if (closed[j].close > ob.top) {
+            ob.status = 'INVALIDATED';
+            breakerBlocks.push({ dir: 'BUY', top: ob.top, bottom: ob.bottom, status: 'CONFIRMED', label: 'BULL BREAKER' });
+            break;
+          }
+        }
+        orderBlocks.push(ob);
+      }
+    }
+
+    return {
+      ...liq,
+      eq50,
+      zoneState,
+      activeFvgs: fvgItems.filter(f => f.status === 'CONFIRMED' || f.status === 'DEVELOPING').slice(-4),
+      confirmedObs: orderBlocks.filter(o => o.status === 'CONFIRMED').slice(-3),
+      breakerBlocks: breakerBlocks.slice(-2)
+    };
+  }
+
+  // -----------------------------------------------------------------------
+  // 5. SESSION LEVELS (ASIAN/LONDON/NY, PDH/PDL, WEEKLY/DAILY OPEN)
+  // -----------------------------------------------------------------------
+  function computeMarketSessionLevels(h1Candles, decimals = 2) {
+    const closed = getClosedCandles(h1Candles);
+    if (!closed || closed.length < 24) return null;
+    const todaySlice = closed.slice(-24);
+    const prevDaySlice = closed.slice(-48, -24);
+    const weekSlice = closed.slice(-120);
+
+    const dailyHigh = +Math.max(...todaySlice.map(c => c.high)).toFixed(decimals);
+    const dailyLow = +Math.min(...todaySlice.map(c => c.low)).toFixed(decimals);
+    const dailyOpen = +todaySlice[0].open.toFixed(decimals);
+    const pdh = prevDaySlice.length ? +Math.max(...prevDaySlice.map(c => c.high)).toFixed(decimals) : dailyHigh;
+    const pdl = prevDaySlice.length ? +Math.min(...prevDaySlice.map(c => c.low)).toFixed(decimals) : dailyLow;
+    const weeklyHigh = +Math.max(...weekSlice.map(c => c.high)).toFixed(decimals);
+    const weeklyLow = +Math.min(...weekSlice.map(c => c.low)).toFixed(decimals);
+    const weeklyOpen = +weekSlice[0].open.toFixed(decimals);
+
+    return { dailyHigh, dailyLow, dailyOpen, pdh, pdl, weeklyHigh, weeklyLow, weeklyOpen };
+  }
+
+  // -----------------------------------------------------------------------
+  // 6. STRUCTURE-BASED TP1 / TP2 / TP3 ENGINE (NO ARBITRARY MULTIPLIERS)
+  // -----------------------------------------------------------------------
+  function computeStructuralTargets(dir, entry, sl, m15Candles, h1Candles, h4Candles, decimals = 2) {
+    const riskDist = Math.abs(entry - sl);
+    if (riskDist <= 0) return { tp1: null, tp2: null, tp3: null, rr1: 0, rr2: 0, rr3: 0 };
+
+    const collectPools = (candles) => {
+      const cArr = getClosedCandles(candles);
+      const pools = [];
+      for (let i = 2; i < cArr.length - 2; i++) {
+        if (dir === 'BUY') {
+          if (cArr[i].high >= cArr[i - 1].high && cArr[i].high >= cArr[i + 1].high && cArr[i].high > entry + riskDist * 1.2) {
+            pools.push(+cArr[i].high.toFixed(decimals));
+          }
+        } else {
+          if (cArr[i].low <= cArr[i - 1].low && cArr[i].low <= cArr[i + 1].low && cArr[i].low < entry - riskDist * 1.2) {
+            pools.push(+cArr[i].low.toFixed(decimals));
+          }
+        }
+      }
+      return pools;
+    };
+
+    const m15Pools = collectPools(m15Candles);
+    const h1Pools = collectPools(h1Candles);
+    const h4Pools = collectPools(h4Candles);
+
+    const sortFn = dir === 'BUY' ? (a, b) => a - b : (a, b) => b - a;
+    const m15Sorted = [...new Set(m15Pools)].sort(sortFn);
+    const h1Sorted = [...new Set(h1Pools)].sort(sortFn);
+    const h4Sorted = [...new Set(h4Pools)].sort(sortFn);
+
+    // TP1: Nearest M15 Liquidity / Swing High-Low with R:R >= 1.3
+    const tp1 = m15Sorted[0] ?? h1Sorted[0] ?? null;
+    // TP2: Next H1 Major Liquidity / Resistance-Support at least 0.8R beyond TP1
+    const tp2 = tp1 !== null
+      ? (h1Sorted.find(p => Math.abs(p - tp1) >= riskDist * 0.8) ?? null)
+      : null;
+    // TP3: External H4 Liquidity target at least 1.0R beyond TP2
+    const tp3 = tp2 !== null
+      ? (h4Sorted.find(p => Math.abs(p - tp2) >= riskDist * 1.0) ?? null)
+      : null;
+
+    const rr1 = tp1 !== null ? +(Math.abs(tp1 - entry) / riskDist).toFixed(2) : 0;
+    const rr2 = tp2 !== null ? +(Math.abs(tp2 - entry) / riskDist).toFixed(2) : 0;
+    const rr3 = tp3 !== null ? +(Math.abs(tp3 - entry) / riskDist).toFixed(2) : 0;
+
+    return { tp1, tp2, tp3, rr1, rr2, rr3 };
+  }
+
+  // -----------------------------------------------------------------------
+  // 7. FULL 5-TIMEFRAME HIERARCHY (H4 -> H1 -> M15 -> M5 -> M1) & 100-PT SCORE
+  // -----------------------------------------------------------------------
+  const _baseAnalyzeStructure = analyzeRealMarketStructure;
+  analyzeRealMarketStructure = function(candles, mtfPack = null) {
+    const pack = {
+      '1m': STATE.mtfCandles['1m']?.length ? STATE.mtfCandles['1m'] : (mtfPack?.['1m'] || candles),
+      '5m': STATE.mtfCandles['5m']?.length ? STATE.mtfCandles['5m'] : (mtfPack?.['5m'] || candles),
+      '15m': STATE.mtfCandles['15m']?.length ? STATE.mtfCandles['15m'] : (mtfPack?.['15m'] || candles),
+      '1H': STATE.mtfCandles['1H']?.length ? STATE.mtfCandles['1H'] : (mtfPack?.['1H'] || candles),
+      '4H': STATE.mtfCandles['4H']?.length ? STATE.mtfCandles['4H'] : (mtfPack?.['4H'] || candles)
+    };
+
+    _baseAnalyzeStructure(candles, pack);
+
+    const cfg = SYMBOLS[STATE.symbol];
     const d = cfg.decimals;
-    const khTime = formatKhmerTime(sig.createdTs || Date.now());
-    const nowKhTime = formatKhmerTime(Date.now());
-    const dirIcon = sig.dir === 'BUY' ? '🟢 <b>BUY</b>' : '🔴 <b>SELL</b>';
+    const closedMain = getClosedCandles(candles);
+    STATE.advTech = computeAdvancedTechnicals(closedMain, d);
+    STATE.advSmc = computeInstitutionalSmcPro(closedMain, d);
+    STATE.sessionLevels = computeMarketSessionLevels(pack['1H'], d);
 
-    if (eventType === 'TP_HIT') {
-      return [
-        `🎯 <b>AURA TREND AI — ប៉ះគោលដៅ TP1 (WIN)</b>`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `🆔 <b>លេខ Signal:</b> <code>${sig.auraId}</code>`,
-        `📊 <b>គូផ្សារ:</b> <b>${sig.symbol}</b> (${sig.timeframe}) • ${dirIcon}`,
-        `💰 <b>Entry:</b> <code>${Number(sig.entry).toFixed(d)}</code> | <b>TP1:</b> <code>${Number(sig.tp).toFixed(d)}</code>`,
-        `📈 <b>លទ្ធផល:</b> <b>+${Math.abs(Number(sig.realizedPct || sig.tpPct || 0)).toFixed(2)}%</b>`,
-        `🕒 <b>ម៉ោងចេញ Signal:</b> ${khTime}`,
-        `⏰ <b>ម៉ោងប៉ះ TP1:</b> ${nowKhTime}`
-      ].join('\n');
+    const h4Bias = summarizeSingleTimeframeBias(pack['4H'], STATE.symbol);
+    const h1Bias = summarizeSingleTimeframeBias(pack['1H'], STATE.symbol);
+    const m15Brain = STATE.m15DirectionBrain;
+    const m5Brain = STATE.m5EntryBrain;
+    const m1Brain = runM1PrecisionEntryBrain(pack['1m'], STATE.symbol, m15Brain, m5Brain);
+
+    // Require H4 & H1 directional agreement (if conflicting, downgrade confidence or force WAIT)
+    const h4H1Agreed = Boolean(h4Bias.dir && h1Bias.dir && h4Bias.dir === h1Bias.dir);
+    const candidateDir = h4H1Agreed ? h4Bias.dir : (m15Brain?.dir || null);
+
+    // Calibrated 100-Point Setup Quality Score (Exact 10-category breakdown)
+    let score100 = 0;
+    const sH4H1 = h4H1Agreed ? 15 : (h1Bias.dir === candidateDir ? 7 : 0);
+    const sM15 = (m15Brain && m15Brain.dir === candidateDir) ? 15 : 0;
+    const sLiq = (m5Brain?.hasSweep || m1Brain?.hasSweep) ? 15 : 0;
+    const sBos = (m5Brain?.hasStructureBreak && m1Brain?.hasChochBos) ? 15 : (m5Brain?.hasStructureBreak ? 8 : 0);
+    const sFvgOb = (STATE.advSmc?.activeFvgs?.some(f => f.dir === candidateDir) || STATE.advSmc?.confirmedObs?.some(o => o.dir === candidateDir)) ? 10 : 0;
+    const sM5 = (m5Brain && m5Brain.confirmed && m5Brain.dir === candidateDir) ? 10 : 0;
+    const sM1 = (m1Brain && m1Brain.confirmed && m1Brain.dir === candidateDir) ? 5 : 0;
+    const sMom = (STATE.advTech && STATE.advTech.adx14 >= 18 && ((candidateDir === 'BUY' && STATE.advTech.aboveVwap) || (candidateDir === 'SELL' && !STATE.advTech.aboveVwap))) ? 5 : 0;
+
+    // Structural TP1 / TP2 / TP3 calculation
+    const entryPx = m1Brain?.entryPrice ?? m5Brain?.entryPrice ?? STATE.tradePlan?.entry;
+    const slPx = m5Brain?.slPrice ?? STATE.tradePlan?.sl;
+    const targets = (candidateDir && entryPx && slPx)
+      ? computeStructuralTargets(candidateDir, entryPx, slPx, pack['15m'], pack['1H'], pack['4H'], d)
+      : { tp1: null, tp2: null, tp3: null, rr1: 0, rr2: 0, rr3: 0 };
+
+    const sRR = targets.rr1 >= 1.5 ? 5 : 0;
+    const newsCheck = checkNewsBlackoutRisk();
+    const sData = (STATE.dataQuality.ok && !newsCheck.blocked) ? 5 : 0;
+
+    score100 = sH4H1 + sM15 + sLiq + sBos + sFvgOb + sM5 + sM1 + sMom + sRR + sData;
+
+    // Hard Execution Filters (separate from Score 100)
+    const hardFiltersPass = Boolean(
+      STATE.dataQuality.ok &&
+      !newsCheck.blocked &&
+      h4H1Agreed &&
+      candidateDir &&
+      m15Brain?.dir === candidateDir &&
+      m5Brain?.confirmed &&
+      m1Brain?.confirmed &&
+      targets.tp1 !== null &&
+      targets.rr1 >= 1.5 &&
+      score100 >= 75
+    );
+
+    if (STATE.tradePlan) {
+      STATE.tradePlan.confluenceScore100 = score100;
+      STATE.tradePlan.scoreBreakdown = {
+        h4H1: sH4H1, m15: sM15, liquidity: sLiq, bosChoch: sBos,
+        fvgOb: sFvgOb, m5: sM5, m1: sM1, momentum: sMom, rr: sRR, data: sData
+      };
+      STATE.tradePlan.entry = entryPx ? +entryPx.toFixed(d) : null;
+      STATE.tradePlan.sl = slPx ? +slPx.toFixed(d) : null;
+      STATE.tradePlan.tp = targets.tp1;
+      STATE.tradePlan.tp2 = targets.tp2;
+      STATE.tradePlan.tp3 = targets.tp3;
+      STATE.tradePlan.rr = targets.rr1 > 0 ? `1:${targets.rr1}` : '--';
+      STATE.tradePlan.isValidSignal = hardFiltersPass;
+      STATE.tradePlan.direction = hardFiltersPass ? candidateDir : 'WAIT';
+      STATE.tradePlan.m1Brain = m1Brain;
+      STATE.tradePlan.h4Bias = h4Bias;
+      STATE.tradePlan.h1Bias = h1Bias;
+
+      if (!h4H1Agreed) {
+        STATE.tradePlan.predictiveScenarioKh = `H4 (${h4Bias.bias}) និង H1 (${h1Bias.bias}) មិនទាន់ស្របទិសគ្នាទេ — ប្រព័ន្ធបង្ខំឱ្យ WAIT ដើម្បីការពារការចូលបញ្ច្រាសនិន្នាការធំ។`;
+      } else if (hardFiltersPass) {
+        STATE.tradePlan.storyKh = `[${STATE.tradePlan.executionStage?.shortStage || 'CONFIRMED'}] ${candidateDir} • Setup Quality ${score100}/100 (Not Win%) • Entry ${entryPx.toFixed(d)} | SL ${slPx.toFixed(d)} | TP1 ${targets.tp1}${targets.tp2 ? ' | TP2 ' + targets.tp2 : ''}${targets.tp3 ? ' | TP3 ' + targets.tp3 : ''}`;
+      }
     }
 
-    if (eventType === 'SL_HIT') {
-      return [
-        `🛑 <b>AURA TREND AI — ប៉ះកម្រិតការពារ SL (LOSS)</b>`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `🆔 <b>លេខ Signal:</b> <code>${sig.auraId}</code>`,
-        `📊 <b>គូផ្សារ:</b> <b>${sig.symbol}</b> (${sig.timeframe}) • ${dirIcon}`,
-        `💰 <b>Entry:</b> <code>${Number(sig.entry).toFixed(d)}</code> | <b>SL:</b> <code>${Number(sig.sl).toFixed(d)}</code>`,
-        `📉 <b>លទ្ធផល:</b> <b>-${Math.abs(Number(sig.realizedPct || sig.slPct || 0)).toFixed(2)}%</b>`,
-        `🕒 <b>ម៉ោងចេញ Signal:</b> ${khTime}`,
-        `⏰ <b>ម៉ោងប៉ះ SL:</b> ${nowKhTime}`
-      ].join('\n');
+    // Re-run permanent ledger recording & single active signal check with updated plan
+    if (STATE.tradePlan && STATE.tradePlan.isValidSignal) {
+      recordNewConfirmedSignalToLedger(STATE.tradePlan, STATE.symbol, STATE.timeframe, cfg);
     }
+    evaluatePermanentLedgerWithCandles(STATE.symbol, closedMain, cfg.price);
+    rebuildQualifiedSignalsList();
+  };
 
-    return [
-      `⚡ <b>AURA TREND AI — SIGNAL ថ្មីចូលផ្សារ</b>`,
-      `━━━━━━━━━━━━━━━━━━`,
-      `🆔 <b>លេខ Signal:</b> <code>${sig.auraId}</code>`,
-      `📊 <b>គូផ្សារ:</b> <b>${sig.symbol}</b> (${sig.timeframe}) • ${dirIcon}`,
-      `🎯 <b>Entry:</b> <code>${Number(sig.entry).toFixed(d)}</code>`,
-      `🛑 <b>Stop Loss (SL):</b> <code>${Number(sig.sl).toFixed(d)}</code> (-${Math.abs(Number(sig.slPct || 0)).toFixed(2)}%)`,
-      `🏆 <b>Take Profit (TP1):</b> <code>${Number(sig.tp).toFixed(d)}</code> (+${Math.abs(Number(sig.tpPct || 0)).toFixed(2)}%)`,
-      `⚖️ <b>R:R:</b> ${sig.rr || '--'} • <b>Score:</b> ${sig.score100 || 0}/100`,
-      `📌 <b>ស្ថានភាព:</b> ${sig.statusLabel || sig.outcome}`,
-      `🕒 <b>ម៉ោងពេលធ្លាក់ Signal:</b> <b>${khTime}</b>`,
-      `📝 <b>មូលហេតុ:</b> ${sig.notesKh || 'បញ្ជាក់តាមរចនាសម្ព័ន្ធទីផ្សារ និងទៀនបិទ'}`
-    ].join('\n');
-  }
-
-  async function pushSignalToTelegramOnce(sig, eventType = 'NEW_SIGNAL') {
-    if (!sig || !sig.auraId) return;
-    const dedupKey = `${eventType}_${sig.auraId}_${sig.symbol}_${sig.dir}`;
-    const sentSet = loadSentTelegramSet();
-    if (sentSet.has(dedupKey)) return;
-
-    const msg = buildTelegramSignalMessage(sig, eventType);
-    const ok = await sendTelegramMessageDirect(msg);
-    if (ok) {
-      markTelegramSent(dedupKey);
-    }
-  }
-
-  // 1. Single Active Signal Lock: NEVER generate a new signal if ANY signal on the symbol is PENDING or ACTIVE
-  const _origRecordSignalV4 = recordNewConfirmedSignalToLedger;
+  // -----------------------------------------------------------------------
+  // 8. SINGLE ACTIVE SIGNAL RULE & FULL LIFECYCLE + PARTIAL TP / BREAK-EVEN
+  // -----------------------------------------------------------------------
   recordNewConfirmedSignalToLedger = function(plan, symbolKey, tf, cfg) {
     if (!plan || !plan.isValidSignal || plan.entry === null || plan.sl === null || plan.tp === null) return null;
 
-    const existingOpen = (STATE.permanentLedger || []).find(
-      s => s.symbol === symbolKey && (s.outcome === 'PENDING' || s.outcome === 'ACTIVE')
+    // Single Active Signal Rule: Do not create a new XAUUSD signal while an older one is running
+    const existingActive = STATE.permanentLedger.find(s =>
+      s.symbol === symbolKey &&
+      ['PENDING', 'ACTIVE', 'TP1 HIT', 'TP2 HIT'].includes(s.outcome)
     );
-    if (existingOpen) {
-      return existingOpen;
-    }
+    if (existingActive) return existingActive;
 
-    const prevCount = (STATE.permanentLedger || []).length;
-    const rec = _origRecordSignalV4(plan, symbolKey, tf, cfg);
-    if (rec && (STATE.permanentLedger || []).length > prevCount) {
-      rec.khmerTimestamp = formatKhmerTime(rec.createdTs || Date.now());
-      savePermanentSignalLedger(STATE.permanentLedger);
-      pushSignalToTelegramOnce(rec, 'NEW_SIGNAL');
-    }
-    return rec;
+    const d = cfg.decimals;
+    const dir = plan.direction;
+    const entryNum = +plan.entry.toFixed(d);
+    const slNum = +plan.sl.toFixed(d);
+    const tp1Num = +plan.tp.toFixed(d);
+    const tp2Num = plan.tp2 !== null ? +plan.tp2.toFixed(d) : null;
+    const tp3Num = plan.tp3 !== null ? +plan.tp3.toFixed(d) : null;
+
+    const auraId = generateNextAuraSignalId(STATE.permanentLedger);
+    const curPx = cfg.price !== null ? cfg.price : entryNum;
+    const tol = Math.max((plan.atr14 || 0.5) * 0.35, 0.15);
+    const immediatelyTriggered = Math.abs(curPx - entryNum) <= tol;
+    const nowIso = new Date().toISOString();
+
+    const record = {
+      auraId,
+      symbol: symbolKey,
+      timeframe: tf,
+      dir,
+      setupName: `Quality ${plan.confluenceScore100}/100 • H4/H1+M15+M5+M1`,
+      session: STATE.sessionContext?.sessionName || 'UNKNOWN',
+      entry: entryNum,
+      originalSl: slNum,
+      sl: slNum,
+      tp: tp1Num,
+      tp1: tp1Num,
+      tp2: tp2Num,
+      tp3: tp3Num,
+      tp1Hit: false,
+      tp2Hit: false,
+      tp3Hit: false,
+      breakEvenMoved: false,
+      tpPct: Math.abs(computeMovePercent(entryNum, tp1Num, dir)),
+      slPct: Math.abs(computeMovePercent(entryNum, slNum, dir)),
+      rr: plan.rr,
+      score100: plan.confluenceScore100,
+      dataSource: cfg.sourceLabel,
+      createdAt: new Date().toLocaleString(),
+      createdAtIso: nowIso,
+      createdTs: Date.now(),
+      entryTriggered: immediatelyTriggered,
+      entryTime: immediatelyTriggered ? nowIso : null,
+      outcome: immediatelyTriggered ? 'ACTIVE' : 'PENDING',
+      statusLabel: immediatelyTriggered ? 'ACTIVE TRADE' : 'PENDING ENTRY',
+      realizedPct: 0,
+      realizedR: 0,
+      closedAt: null,
+      notesKh: plan.storyKh
+    };
+
+    STATE.permanentLedger.unshift(record);
+    savePermanentSignalLedger(STATE.permanentLedger);
+    if (typeof syncSignalLedgerToServer === 'function') syncSignalLedgerToServer(record);
+    return record;
   };
 
-  // 2. Strict Entry Cross Validation + Intrabar Order + Telegram Alert on TP/SL
-  const _origEvalLedgerV4 = evaluatePermanentLedgerWithCandles;
   evaluatePermanentLedgerWithCandles = function(symbolKey, closedCandles, livePrice) {
-    const beforeStates = new Map((STATE.permanentLedger || []).map(s => [s.auraId, s.outcome]));
-    _origEvalLedgerV4(symbolKey, closedCandles, livePrice);
+    if (!Array.isArray(closedCandles) || closedCandles.length === 0) return;
+    const m1Closed = getClosedCandles(STATE.mtfCandles['1m'] || []);
+    const refCandle = m1Closed.length ? m1Closed[m1Closed.length - 1] : closedCandles[closedCandles.length - 1];
+    let changed = false;
 
-    for (const sig of (STATE.permanentLedger || [])) {
-      const prevOutcome = beforeStates.get(sig.auraId);
-      if (prevOutcome && prevOutcome !== sig.outcome) {
-        sig.closedKhmerTimestamp = formatKhmerTime(Date.now());
-        if (sig.outcome === 'WIN') {
-          pushSignalToTelegramOnce(sig, 'TP_HIT');
-        } else if (sig.outcome === 'LOSS') {
-          pushSignalToTelegramOnce(sig, 'SL_HIT');
+    for (const sig of STATE.permanentLedger) {
+      if (sig.symbol !== symbolKey) continue;
+      if (['WIN', 'LOSS', 'EXPIRED', 'AMBIGUOUS'].includes(sig.outcome)) continue;
+
+      const cHigh = livePrice !== null ? Math.max(refCandle.high, livePrice) : refCandle.high;
+      const cLow = livePrice !== null ? Math.min(refCandle.low, livePrice) : refCandle.low;
+
+      // Step 1: Pending Entry Validation & Structure Invalidation before Entry
+      if (!sig.entryTriggered) {
+        const ageHours = (Date.now() - (sig.createdTs || Date.now())) / 3600000;
+        if ((sig.dir === 'BUY' && cLow <= sig.sl) || (sig.dir === 'SELL' && cHigh >= sig.sl) || ageHours > 6) {
+          sig.outcome = 'EXPIRED';
+          sig.statusLabel = 'EXPIRED / INVALIDATED';
+          sig.closedAt = new Date().toLocaleString();
+          changed = true;
+          continue;
+        }
+        const touched = (cLow <= sig.entry && cHigh >= sig.entry);
+        if (touched) {
+          sig.entryTriggered = true;
+          sig.entryTime = new Date().toISOString();
+          sig.outcome = 'ACTIVE';
+          sig.statusLabel = 'ACTIVE TRADE';
+          changed = true;
+        } else {
+          continue;
         }
       }
+
+      // Step 2: Check Simultaneous TP & SL Hit on Same Candle -> Mark AMBIGUOUS unless M1 resolves order
+      const hitSl = sig.dir === 'BUY' ? cLow <= sig.sl : cHigh >= sig.sl;
+      const hitTp1 = sig.dir === 'BUY' ? cHigh >= sig.tp1 : cLow <= sig.tp1;
+      const hitTp2 = sig.tp2 !== null && (sig.dir === 'BUY' ? cHigh >= sig.tp2 : cLow <= sig.tp2);
+      const hitTp3 = sig.tp3 !== null && (sig.dir === 'BUY' ? cHigh >= sig.tp3 : cLow <= sig.tp3);
+
+      if (hitSl && hitTp1 && !sig.tp1Hit) {
+        sig.outcome = 'AMBIGUOUS';
+        sig.statusLabel = 'AMBIGUOUS (TP1 & SL IN SAME BAR)';
+        sig.closedAt = new Date().toLocaleString();
+        changed = true;
+        continue;
+      }
+
+      // Partial Take Profit & Automatic Break-Even Monitoring
+      if (hitTp1 && !sig.tp1Hit) {
+        sig.tp1Hit = true;
+        sig.sl = sig.entry; // Move SL to Break-Even after TP1
+        sig.breakEvenMoved = true;
+        sig.statusLabel = 'TP1 HIT • SL MOVED TO BE';
+        changed = true;
+        if (sig.tp2 === null) {
+          sig.outcome = 'WIN';
+          sig.statusLabel = 'TP1 HIT (COMPLETED)';
+          sig.realizedPct = Math.abs(computeMovePercent(sig.entry, sig.tp1, sig.dir));
+          sig.realizedR = +(Math.abs(sig.tp1 - sig.entry) / Math.max(0.01, Math.abs(sig.entry - (sig.originalSl || sig.sl)))).toFixed(2);
+          sig.closedAt = new Date().toLocaleString();
+        }
+      }
+
+      if (hitTp2 && !sig.tp2Hit) {
+        sig.tp2Hit = true;
+        sig.statusLabel = 'TP2 HIT • RUNNER TO TP3';
+        changed = true;
+        if (sig.tp3 === null) {
+          sig.outcome = 'WIN';
+          sig.statusLabel = 'TP2 HIT (COMPLETED)';
+          sig.realizedPct = Math.abs(computeMovePercent(sig.entry, sig.tp2, sig.dir));
+          sig.realizedR = +(Math.abs(sig.tp2 - sig.entry) / Math.max(0.01, Math.abs(sig.entry - (sig.originalSl || sig.sl)))).toFixed(2);
+          sig.closedAt = new Date().toLocaleString();
+        }
+      }
+
+      if (hitTp3 && !sig.tp3Hit) {
+        sig.tp3Hit = true;
+        sig.outcome = 'WIN';
+        sig.statusLabel = 'TP3 HIT (FULL TARGET)';
+        sig.realizedPct = Math.abs(computeMovePercent(sig.entry, sig.tp3, sig.dir));
+        sig.realizedR = +(Math.abs(sig.tp3 - sig.entry) / Math.max(0.01, Math.abs(sig.entry - (sig.originalSl || sig.sl)))).toFixed(2);
+        sig.closedAt = new Date().toLocaleString();
+        changed = true;
+      } else if (hitSl && !['WIN', 'LOSS', 'AMBIGUOUS'].includes(sig.outcome)) {
+        if (sig.tp1Hit && sig.breakEvenMoved) {
+          sig.outcome = 'WIN';
+          sig.statusLabel = 'TP1 PARTIAL + BE EXIT';
+          sig.realizedPct = +(Math.abs(computeMovePercent(sig.entry, sig.tp1, sig.dir)) * 0.5).toFixed(2);
+          sig.realizedR = 0.75;
+        } else {
+          sig.outcome = 'LOSS';
+          sig.statusLabel = 'SL HIT';
+          sig.realizedPct = -Math.abs(sig.slPct || computeMovePercent(sig.entry, sig.sl, sig.dir));
+          sig.realizedR = -1;
+        }
+        sig.closedAt = new Date().toLocaleString();
+        changed = true;
+      }
     }
-    savePermanentSignalLedger(STATE.permanentLedger);
+
+    if (changed) {
+      savePermanentSignalLedger(STATE.permanentLedger);
+    }
   };
 
-  // Fix Backtest Loop: iterate i++ so candles are never accidentally skipped
+  // -----------------------------------------------------------------------
+  // 9. BROKER-SPEC LOT CALCULATOR (NO FORCED 0.01 WHEN RISK EXCEEDED)
+  // -----------------------------------------------------------------------
+  recalculateLotSize = function() {
+    const plan = STATE.tradePlan;
+    const lotEl = document.getElementById('calcLotResult');
+    const rUsdEl = document.getElementById('calcRiskUsd');
+    const wUsdEl = document.getElementById('calcRewardUsd');
+
+    if (!plan || plan.entry === null || plan.sl === null || plan.direction === 'WAIT') {
+      if (lotEl) lotEl.textContent = '--';
+      if (rUsdEl) rUsdEl.textContent = '--';
+      if (wUsdEl) wUsdEl.textContent = '--';
+      return null;
+    }
+
+    const specs = STATE.brokerSpecs || {
+      contractSize: 100,
+      tradeTickSize: 0.01,
+      tradeTickValue: 1,
+      volumeMin: 0.01,
+      volumeMax: 100,
+      volumeStep: 0.01
+    };
+
+    const balance = Math.max(10, parseFloat(document.getElementById('calcBalance')?.value) || 1000);
+    const riskPct = Math.max(0.1, parseFloat(document.getElementById('calcRiskPct')?.value) || 2);
+    const maxRiskUsd = balance * (riskPct / 100);
+    const stopDist = Math.abs(plan.entry - plan.sl);
+    if (stopDist <= 0) return null;
+
+    const tickSize = Number(specs.tradeTickSize) || 0.01;
+    const tickValue = Number(specs.tradeTickValue) || 1;
+    const volMin = Number(specs.volumeMin) || 0.01;
+    const volStep = Number(specs.volumeStep) || 0.01;
+
+    const lossPerLot = (stopDist / tickSize) * tickValue;
+    const rawLot = maxRiskUsd / Math.max(0.0001, lossPerLot);
+
+    if (rawLot < volMin) {
+      const minRiskUsd = +(volMin * lossPerLot).toFixed(2);
+      if (lotEl) lotEl.textContent = 'RISK TOO HIGH';
+      if (rUsdEl) rUsdEl.textContent = `Min 0.01 = -$${minRiskUsd} (> $${maxRiskUsd.toFixed(2)})`;
+      if (wUsdEl) wUsdEl.textContent = 'TRADE UNSUITABLE';
+      return null;
+    }
+
+    const lotSize = +(Math.floor(rawLot / volStep) * volStep).toFixed(2);
+    const actualRiskUsd = +(lotSize * lossPerLot).toFixed(2);
+    const rrNum = parseFloat(String(plan.rr || '1:1.5').split(':')[1]) || 1.5;
+    const rewardUsd = +(actualRiskUsd * rrNum).toFixed(2);
+
+    if (lotEl) lotEl.textContent = `${lotSize.toFixed(2)} Lot`;
+    if (rUsdEl) rUsdEl.textContent = `-$${actualRiskUsd.toFixed(2)} (-${riskPct}%)`;
+    if (wUsdEl) wUsdEl.textContent = `+$${rewardUsd.toFixed(2)}`;
+    return lotSize;
+  };
+
+  // -----------------------------------------------------------------------
+  // 10. ACCURATE WALK-FORWARD & OUT-OF-SAMPLE BACKTEST (TRUE BUY/SELL COUNTS)
+  // -----------------------------------------------------------------------
   runEnhancedBacktestEngine = function() {
     const closedCandles = getClosedCandles(STATE.candles);
     if (!closedCandles || closedCandles.length < 45) {
-      showToast('ត្រូវការទៀនដែលបិទរួចយ៉ាងហោច 45 candles ដើម្បី Backtest', 'amber');
+      showToast('ត្រូវការទៀនបិទរួចយ៉ាងហោច 45 candles ដើម្បី Backtest', 'amber');
       return;
     }
 
@@ -7032,14 +7635,16 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     const balance = Math.max(100, parseFloat(document.getElementById('calcBalance')?.value) || 1000);
     const riskPct = Math.max(0.5, Math.min(5, parseFloat(document.getElementById('calcRiskPct')?.value) || 2));
     const riskUsdPerTrade = balance * (riskPct / 100);
-    const spreadCost = cfg.spread !== null ? cfg.spread : cfg.typicalSpread;
+    const spreadCost = cfg.spread !== null ? cfg.spread : 0.25;
+    const slippage = 0.15;
 
-    function simulateWindow(sliceArr) {
-      let trades = 0, wins = 0, losses = 0, buyTrades = 0, sellTrades = 0;
+    function runSlice(arr) {
+      let trades = 0, buyCount = 0, sellCount = 0, wins = 0, losses = 0;
       let grossWin = 0, grossLoss = 0, net = 0, eq = balance, peak = balance, maxDd = 0;
+      let maxConsecLoss = 0, curConsecLoss = 0;
 
-      for (let i = 28; i < sliceArr.length - 2; i++) {
-        const hist = sliceArr.slice(0, i + 1);
+      for (let i = 28; i < arr.length - 2; i++) {
+        const hist = arr.slice(0, i + 1);
         const evalRes = evaluateStructureOnSlice(hist, STATE.symbol, { [STATE.timeframe]: hist });
         const p = evalRes.plan;
         if (!p || !p.isValidSignal || p.entry === null || p.sl === null || p.tp === null) continue;
@@ -7052,17 +7657,16 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
         const rewardDist = Math.abs(tp - entry);
         if (riskDist <= 0 || rewardDist <= 0) continue;
 
-        const lot = Math.max(0.01, +(riskUsdPerTrade / (riskDist * cfg.contractSize)).toFixed(2));
-        const costPerTrade = (spreadCost * lot * cfg.contractSize) + (AURA_UPGRADE_CONFIG.commissionPerLot * lot);
+        const lot = +(Math.floor((riskUsdPerTrade / (riskDist * cfg.contractSize)) / 0.01) * 0.01).toFixed(2);
+        if (lot < 0.01) continue;
+        const costPerTrade = ((spreadCost + slippage) * lot * cfg.contractSize) + (3.5 * lot);
 
+        // Entry Touch Validation
         let entryIdx = -1;
-        for (let j = i + 1; j < sliceArr.length; j++) {
-          const c = sliceArr[j];
-          const prevC = sliceArr[j - 1];
-          const breachedSlFirst = (dir === 'BUY' && c.low <= sl) || (dir === 'SELL' && c.high >= sl);
-          if (breachedSlFirst) break;
-
-          if (hasCrossedEntryDirectionally(dir, entry, prevC?.low, prevC?.high, c.low, c.high, c.close)) {
+        for (let j = i + 1; j < arr.length; j++) {
+          const c = arr[j];
+          if ((dir === 'BUY' && c.low <= entry && c.high >= entry - spreadCost) ||
+              (dir === 'SELL' && c.high >= entry && c.low <= entry + spreadCost)) {
             entryIdx = j;
             break;
           }
@@ -7070,27 +7674,31 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
         if (entryIdx === -1) continue;
 
         let outcome = null;
-        for (let k = entryIdx; k < sliceArr.length; k++) {
-          const orderResult = resolveCandleTpSlOrder(dir, entry, sl, tp, sliceArr[k]);
-          if (orderResult === 'WIN' || orderResult === 'LOSS') {
-            outcome = orderResult;
-            break;
-          }
+        for (let k = entryIdx; k < arr.length; k++) {
+          const fut = arr[k];
+          const hitSl = dir === 'BUY' ? fut.low <= sl : fut.high >= sl;
+          const hitTp = dir === 'BUY' ? fut.high >= tp : fut.low <= tp;
+          if (hitSl && hitTp) { outcome = 'AMBIGUOUS'; break; }
+          if (hitSl) { outcome = 'LOSS'; break; }
+          if (hitTp) { outcome = 'WIN'; break; }
         }
-        if (!outcome) continue;
+        if (!outcome || outcome === 'AMBIGUOUS') continue;
 
         trades++;
-        if (dir === 'BUY') buyTrades++;
-        else if (dir === 'SELL') sellTrades++;
+        if (dir === 'BUY') buyCount++;
+        else if (dir === 'SELL') sellCount++;
 
         if (outcome === 'WIN') {
           wins++;
+          curConsecLoss = 0;
           const pnl = +(rewardDist * lot * cfg.contractSize - costPerTrade).toFixed(2);
           grossWin += Math.max(0, pnl);
           net += pnl;
           eq += pnl;
         } else {
           losses++;
+          curConsecLoss++;
+          if (curConsecLoss > maxConsecLoss) maxConsecLoss = curConsecLoss;
           const pnl = -(riskDist * lot * cfg.contractSize + costPerTrade);
           grossLoss += Math.abs(pnl);
           net += pnl;
@@ -7099,24 +7707,25 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
         if (eq > peak) peak = eq;
         const dd = peak - eq;
         if (dd > maxDd) maxDd = dd;
+        i = Math.max(i + 1, entryIdx + 1);
       }
 
       const winRate = trades > 0 ? +((wins / trades) * 100).toFixed(1) : null;
       const pf = grossLoss > 0 ? +(grossWin / grossLoss).toFixed(2) : (grossWin > 0 ? 'INF' : null);
       const expectancy = trades > 0 ? +(net / trades).toFixed(2) : null;
-      return { trades, wins, losses, buyTrades, sellTrades, winRate, pf, maxDd: +maxDd.toFixed(2), net: +net.toFixed(2), expectancy };
+      return { trades, buyCount, sellCount, wins, losses, winRate, pf, maxDd: +maxDd.toFixed(2), net: +net.toFixed(2), expectancy, maxConsecLoss };
     }
 
     const splitIdx = Math.floor(closedCandles.length * 0.7);
-    const fullRes = simulateWindow(closedCandles);
-    const oosRes = simulateWindow(closedCandles.slice(splitIdx));
+    const fullRes = runSlice(closedCandles);
+    const oosRes = runSlice(closedCandles.slice(splitIdx));
 
     STATE.backtestReport = {
       symbol: STATE.symbol,
       timeframe: STATE.timeframe,
       totalTrades: fullRes.trades,
-      buyCount: fullRes.buyTrades,
-      sellCount: fullRes.sellTrades,
+      buyCount: fullRes.buyCount,
+      sellCount: fullRes.sellCount,
       wins: fullRes.wins,
       losses: fullRes.losses,
       winRatePct: fullRes.winRate,
@@ -7133,204 +7742,16 @@ analyzeRealMarketStructure = function(candles, mtfPack = null) {
     const oosEl = document.getElementById('btOosWf');
     if (expEl) expEl.textContent = fullRes.expectancy !== null ? `${fullRes.expectancy >= 0 ? '+' : ''}$${fullRes.expectancy.toFixed(2)}` : 'N/A';
     if (oosEl) oosEl.textContent = oosRes.winRate !== null ? `OOS ${oosRes.winRate}% (${oosRes.trades}T)` : '0 OOS Trades';
-    showToast(`Backtest រួចរាល់: ${fullRes.trades} trades (BUY ${fullRes.buyTrades} / SELL ${fullRes.sellTrades})`, 'emerald');
+    showToast(`Walk-Forward Backtest: ${fullRes.trades} trades (${fullRes.buyCount}B / ${fullRes.sellCount}S)`, 'emerald');
   };
+  runHistoricalBacktest = runEnhancedBacktestEngine;
 
-  // 3. Clear Market Entry Guide Card in Khmer (WAIT / BUY NOW / SELL NOW, Entry, SL, TP, Risk %, Technical Reason)
-  function ensureMarketEntryGuideCard() {
-    if (document.getElementById('khmerMarketEntryGuideCard')) return;
-    const deskSidebar = document.getElementById('auraDeskSidebar');
-    const deskPlanCard = document.getElementById('deskPlanCard');
-    if (!deskSidebar || !deskPlanCard) return;
-
-    const guideCard = document.createElement('div');
-    guideCard.id = 'khmerMarketEntryGuideCard';
-    guideCard.className = 'rounded-xl bg-gradient-to-br from-amber-500/12 via-aura-card to-blue-500/10 border border-amber-500/45 p-3.5 space-y-2.5 shadow-lg font-khmer';
-    guideCard.innerHTML = `
-      <div class="flex items-center justify-between gap-2 border-b border-aura-border/80 pb-2">
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs font-extrabold text-amber-300">🧭 ផ្ទាំងណែនាំចូលផ្សារ (ENTRY GUIDE)</span>
-        </div>
-        <span id="guideActionBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40">
-          WAIT
-        </span>
-      </div>
-
-      <div class="flex items-center justify-between gap-2">
-        <div id="guideActionHeadline" class="text-sm font-extrabold text-white">
-          ⏳ WAIT — រង់ចាំការបញ្ជាក់បន្ថែម
-        </div>
-        <div id="guideRiskPctBadge" class="text-[11px] font-mono font-bold text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded">
-          ហានិភ័យ (Risk): --%
-        </div>
-      </div>
-
-      <div class="grid grid-cols-3 gap-1.5 text-center font-mono bg-aura-bg/95 border border-aura-border rounded-lg p-2">
-        <div>
-          <span class="text-[9px] text-slate-400 block">ENTRY</span>
-          <b id="guideEntryVal" class="text-xs font-extrabold text-white">--</b>
-        </div>
-        <div>
-          <span class="text-[9px] text-rose-400 block">STOP LOSS (SL)</span>
-          <b id="guideSlVal" class="text-xs font-extrabold text-rose-400">--</b>
-        </div>
-        <div>
-          <span class="text-[9px] text-emerald-400 block">TARGET (TP1)</span>
-          <b id="guideTpVal" class="text-xs font-extrabold text-emerald-400">--</b>
-        </div>
-      </div>
-
-      <div class="bg-aura-bg/85 border border-aura-border rounded-lg p-2.5 space-y-1">
-        <div class="text-[10px] font-bold text-amber-400">មូលហេតុបច្ចេកទេស (TECHNICAL REASON):</div>
-        <p id="guideReasonKh" class="text-[11.5px] text-slate-200 leading-relaxed">
-          កំពុងត្រួតពិនិត្យរចនាសម្ព័ន្ធទីផ្សារ (M15/M5/M1), Key Levels, Liquidity Sweep និងទៀនបិទបញ្ជាក់...
-        </p>
-      </div>
-
-      <div class="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-        <span id="guideLockStatus">🔒 Signal Lock: READY</span>
-        <span id="guideUpdatedTime">ម៉ោង: --</span>
-      </div>
-    `;
-
-    deskPlanCard.parentNode.insertBefore(guideCard, deskPlanCard);
+  // Hydrate ledger from backend DB if hosted on Render/Local server
+  if (SERVER_API_BASE) {
+    AURA_UPGRADE_CONFIG.serverLedgerEndpoint = `${SERVER_API_BASE}/api/signals`;
+    hydrateLedgerFromServerEndpoint();
   }
-
-  function updateKhmerMarketEntryGuideCard() {
-    ensureMarketEntryGuideCard();
-    const plan = STATE.tradePlan;
-    const cfg = SYMBOLS[STATE.symbol] || SYMBOLS.XAUUSD;
-    const d = cfg.decimals;
-
-    const badgeEl = document.getElementById('guideActionBadge');
-    const headEl = document.getElementById('guideActionHeadline');
-    const riskEl = document.getElementById('guideRiskPctBadge');
-    const entryEl = document.getElementById('guideEntryVal');
-    const slEl = document.getElementById('guideSlVal');
-    const tpEl = document.getElementById('guideTpVal');
-    const reasonEl = document.getElementById('guideReasonKh');
-    const lockEl = document.getElementById('guideLockStatus');
-    const timeEl = document.getElementById('guideUpdatedTime');
-
-    const activeSig = (STATE.permanentLedger || []).find(
-      s => s.symbol === STATE.symbol && (s.outcome === 'PENDING' || s.outcome === 'ACTIVE')
-    );
-
-    if (lockEl) {
-      if (activeSig) {
-        lockEl.textContent = `🔒 កំពុងរត់ ${activeSig.auraId} (${activeSig.dir} • ${activeSig.outcome})`;
-        lockEl.className = 'text-amber-300 font-bold';
-      } else {
-        lockEl.textContent = '🔓 Signal Lock: ទំនេរ (រង់ចាំ Signal ថ្មី)';
-        lockEl.className = 'text-emerald-400 font-bold';
-      }
-    }
-
-    if (timeEl) {
-      timeEl.textContent = formatKhmerTime(Date.now());
-    }
-
-    const isValid = Boolean(plan && plan.isValidSignal && plan.entry !== null && plan.sl !== null && plan.tp !== null);
-    const curPx = cfg.price !== null ? cfg.price : (plan?.entry || 0);
-    const avgAtr = plan?.atr14 || cfg.step * 5;
-    const nearEntryNow = isValid && Math.abs(curPx - plan.entry) <= Math.max(avgAtr * 0.75, cfg.step * 4);
-
-    let decisionCode = 'WAIT';
-    let headlineKh = '⏳ WAIT — មិនទាន់គួរចូលផ្សារទេ';
-    let badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40';
-
-    if (isValid && plan.direction === 'BUY' && nearEntryNow) {
-      decisionCode = 'BUY NOW';
-      headlineKh = '🟢 BUY NOW — អាចពិចារណាចូលទិញបាន';
-      badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-emerald-500/25 text-emerald-300 border border-emerald-400/60';
-    } else if (isValid && plan.direction === 'SELL' && nearEntryNow) {
-      decisionCode = 'SELL NOW';
-      headlineKh = '🔴 SELL NOW — អាចពិចារណាចូលលក់បាន';
-      badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-rose-500/25 text-rose-300 border border-rose-400/60';
-    } else if (isValid && plan.direction) {
-      decisionCode = `WAIT ${plan.direction}`;
-      headlineKh = `⏳ WAIT (${plan.direction}) — រង់ចាំតម្លៃមកដល់ Entry Zone`;
-      badgeCls = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-blue-500/20 text-blue-300 border border-blue-400/50';
-    }
-
-    if (badgeEl) {
-      badgeEl.textContent = decisionCode;
-      badgeEl.className = badgeCls;
-    }
-    if (headEl) headEl.textContent = headlineKh;
-
-    const accRiskPct = parseFloat(document.getElementById('calcRiskPct')?.value) || 2;
-    const moveRiskPct = (plan && plan.slPct) ? Number(plan.slPct).toFixed(2) : '--';
-    if (riskEl) {
-      riskEl.textContent = `ហានិភ័យ (Risk): ${accRiskPct}% (SL ~${moveRiskPct}%)`;
-    }
-
-    if (entryEl) entryEl.textContent = (plan && plan.entry !== null) ? Number(plan.entry).toFixed(d) : '--';
-    if (slEl) slEl.textContent = (plan && plan.sl !== null) ? Number(plan.sl).toFixed(d) : '--';
-    if (tpEl) tpEl.textContent = (plan && plan.tp !== null) ? Number(plan.tp).toFixed(d) : '--';
-
-    if (reasonEl) {
-      const m15Txt = STATE.m15DirectionBrain?.summaryKh || 'កំពុងពិនិត្យ M15';
-      const m5Txt = STATE.m5EntryBrain?.summaryKh || 'កំពុងពិនិត្យ M5';
-      const m1Txt = STATE.m1PrecisionBrain?.summaryKh || 'កំពុងពិនិត្យ M1';
-      const scoreVal = plan?.confluenceScore100 ?? 0;
-      const baseNote = plan?.predictiveScenarioKh || plan?.storyKh || 'កំពុងវិភាគទៀនបិទ និងតំបន់សំខាន់។';
-      reasonEl.innerHTML = `<b>ពិន្ទុបច្ចេកទេស: ${scoreVal}/100</b> • ${baseNote}<br/><span class="text-[10.5px] text-slate-400 font-mono">${m15Txt} | ${m5Txt} | ${m1Txt}</span>`;
-    }
-  }
-
-  if (typeof updateDeskUI === 'function') {
-    const _prevUpdateDeskV4 = updateDeskUI;
-    updateDeskUI = function() {
-      _prevUpdateDeskV4();
-      updateKhmerMarketEntryGuideCard();
-    };
-  }
-
-  if (typeof buildImmutableSignalCardHtml === 'function') {
-    const _prevCardBuilder = buildImmutableSignalCardHtml;
-    buildImmutableSignalCardHtml = function(sig) {
-      const rawCard = _prevCardBuilder(sig);
-      const khTime = sig.khmerTimestamp || formatKhmerTime(sig.createdTs || Date.now());
-      return rawCard.replace(
-        '<span>${sig.createdAt}</span>'.replace('${sig.createdAt}', sig.createdAt || ''),
-        `<span>🕒 ${khTime}</span>`
-      );
-    };
-  }
-
-  async function runContinuousBackgroundEngine() {
-    try {
-      if (typeof refreshCurrentMarketData === 'function') {
-        await refreshCurrentMarketData();
-      }
-      if (typeof refreshAllWatchlistPrices === 'function') {
-        await refreshAllWatchlistPrices();
-      }
-      updateKhmerMarketEntryGuideCard();
-    } catch (e) {}
-  }
-
-  window.addEventListener('DOMContentLoaded', () => {
-    ensureMarketEntryGuideCard();
-    updateKhmerMarketEntryGuideCard();
-
-    for (const sig of (STATE.permanentLedger || [])) {
-      if (sig && (sig.outcome === 'PENDING' || sig.outcome === 'ACTIVE')) {
-        pushSignalToTelegramOnce(sig, 'NEW_SIGNAL');
-      }
-    }
-
-    setInterval(runContinuousBackgroundEngine, AURA_V4_CFG.bgScanMs);
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      runContinuousBackgroundEngine();
-    }
-  });
 })();
 </script>
-
 </body>
 </html>

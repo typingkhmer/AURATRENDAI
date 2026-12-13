@@ -1,250 +1,246 @@
-import json
+
+រូប PY
+mt5_bridge
 import os
-import threading
 import time
+import threading
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from collections import defaultdict
+from flask import Flask, request, jsonify
+from flask_cors import CORS
 
 try:
     import MetaTrader5 as mt5
     MT5_AVAILABLE = True
 except ImportError:
+    mt5 = None
     MT5_AVAILABLE = False
 
-HOST = os.getenv("MT5_BRIDGE_HOST", "127.0.0.1")
-PORT = int(os.getenv("MT5_BRIDGE_PORT", "8765"))
-DEFAULT_SYMBOL = os.getenv("MT5_DEFAULT_SYMBOL", "XAUUSD")
-DEFAULT_CANDLES = int(os.getenv("MT5_CANDLES_COUNT", "220"))
-MT5_TERMINAL_PATH = os.getenv("MT5_TERMINAL_PATH", "").strip()
+app = Flask(__name__)
 
-TIMEFRAME_SECONDS = {
-    "1m": 60,
-    "5m": 5 * 60,
-    "15m": 15 * 60,
-    "1H": 60 * 60,
-    "4H": 4 * 60 * 60,
+# Security: Restrict CORS & Optional API Token
+ALLOWED_ORIGINS = os.getenv("AURA_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5500,http://127.0.0.1:5500,https://typingkhmer.github.io,https://auratrendai.onrender.com").split(",")
+CORS(app, resources={r"/api/*": {"origins": [o.strip() for o in ALLOWED_ORIGINS if o.strip()]}})
+
+BRIDGE_API_TOKEN = os.getenv("MT5_BRIDGE_TOKEN", "").strip()
+API_VERSION = "3.0.0-GTC-XAUUSD"
+MAX_TICK_AGE_SEC = int(os.getenv("MAX_TICK_AGE_SEC", "15"))
+
+mt5_lock = threading.Lock()
+rate_limit_store = defaultdict(list)
+
+TF_MAP = {
+    "1m": (mt5.TIMEFRAME_M1 if MT5_AVAILABLE else 1, 60),
+    "5m": (mt5.TIMEFRAME_M5 if MT5_AVAILABLE else 5, 300),
+    "15m": (mt5.TIMEFRAME_M15 if MT5_AVAILABLE else 15, 900),
+    "1H": (mt5.TIMEFRAME_H1 if MT5_AVAILABLE else 60, 3600),
+    "4H": (mt5.TIMEFRAME_H4 if MT5_AVAILABLE else 240, 14400),
 }
 
-TIMEFRAME_MAP = {
-    "1m": mt5.TIMEFRAME_M1 if MT5_AVAILABLE else 1,
-    "5m": mt5.TIMEFRAME_M5 if MT5_AVAILABLE else 5,
-    "15m": mt5.TIMEFRAME_M15 if MT5_AVAILABLE else 15,
-    "1H": mt5.TIMEFRAME_H1 if MT5_AVAILABLE else 60,
-    "4H": mt5.TIMEFRAME_H4 if MT5_AVAILABLE else 240,
-}
+def check_rate_limit(ip: str, limit: int = 120, window: int = 60) -> bool:
+    now = time.time()
+    reqs = [t for t in rate_limit_store[ip] if now - t < window]
+    if len(reqs) >= limit:
+        rate_limit_store[ip] = reqs
+        return False
+    reqs.append(now)
+    rate_limit_store[ip] = reqs
+    return True
 
-MT5_LOCK = threading.Lock()
-MT5_INITIALIZED = False
+def verify_auth() -> bool:
+    if not BRIDGE_API_TOKEN:
+        return True
+    auth_header = request.headers.get("Authorization", "")
+    token_param = request.args.get("token", "")
+    return auth_header == f"Bearer {BRIDGE_API_TOKEN}" or token_param == BRIDGE_API_TOKEN
 
+def ensure_mt5_connected() -> tuple[bool, str]:
+    if not MT5_AVAILABLE:
+        return False, "MetaTrader5 Python package not installed"
+    term_info = mt5.terminal_info()
+    if term_info is not None and term_info.connected:
+        return True, "CONNECTED"
+    for attempt in range(3):
+        if mt5.initialize():
+            t_info = mt5.terminal_info()
+            if t_info is not None and t_info.connected:
+                return True, "RECONNECTED"
+        time.sleep(0.4 * (attempt + 1))
+    err = mt5.last_error()
+    return False, f"MT5 terminal disconnected: {err}"
 
-def resolve_broker_symbol(requested_symbol: str) -> str | None:
-    clean = (requested_symbol or DEFAULT_SYMBOL).strip()
-    upper = clean.upper()
-
-    candidates = [clean, upper]
-    if "XAU" in upper or "GOLD" in upper:
-        candidates.extend(["XAUUSD", "XAUUSDm", "XAUUSD.pro", "XAUUSD.raw", "GOLD", "GOLD#"])
-
-    seen = set()
+def resolve_gtc_gold_symbol() -> str | None:
+    candidates = ["XAUUSD", "XAUUSDm", "XAUUSD.gtc", "XAUUSD.pro", "XAUUSD.raw", "GOLD"]
     for sym in candidates:
-        if not sym or sym in seen:
-            continue
-        seen.add(sym)
         info = mt5.symbol_info(sym)
         if info is not None:
             if not info.visible:
                 mt5.symbol_select(sym, True)
             return sym
-
-    # Fallback: search Market Watch / all symbols for partial match
     all_syms = mt5.symbols_get()
     if all_syms:
-        target_key = "XAU" if ("XAU" in upper or "GOLD" in upper) else upper
         for s in all_syms:
-            if target_key in s.name.upper():
-                if not s.visible:
-                    mt5.symbol_select(s.name, True)
+            if "XAUUSD" in s.name.upper():
+                mt5.symbol_select(s.name, True)
                 return s.name
     return None
 
+def format_candles(rates, tf_sec: int, server_time_ms: int, digits: int):
+    if rates is None or len(rates) == 0:
+        return [], None
+    out = []
+    last_closed_time = None
+    total = len(rates)
+    for idx, r in enumerate(rates):
+        open_ms = int(r["time"]) * 1000
+        close_ms = open_ms + (tf_sec * 1000)
+        # Strictly verify closed status against broker server time and bar index
+        is_closed = (idx < total - 1) and (server_time_ms >= close_ms)
+        if is_closed:
+            last_closed_time = open_ms
+        out.append({
+            "time": open_ms,
+            "openTime": open_ms,
+            "closeTime": close_ms,
+            "isClosed": is_closed,
+            "open": round(float(r["open"]), digits),
+            "high": round(float(r["high"]), digits),
+            "low": round(float(r["low"]), digits),
+            "close": round(float(r["close"]), digits),
+            "volume": int(r["tick_volume"]),
+            "spread": int(r["spread"])
+        })
+    return out, last_closed_time
 
-def ensure_mt5_connected(symbol: str = DEFAULT_SYMBOL) -> tuple[bool, str, str]:
-    global MT5_INITIALIZED
+@app.before_request
+def security_guard():
+    ip = request.remote_addr or "unknown"
+    if not check_rate_limit(ip):
+        return jsonify({"ok": False, "error": "RATE_LIMIT_EXCEEDED"}), 429
+    if not verify_auth():
+        return jsonify({"ok": False, "error": "UNAUTHORIZED"}), 401
 
-    if not MT5_AVAILABLE:
-        return False, "MetaTrader5 package not installed. Run: pip install MetaTrader5", symbol
+@app.route("/health", methods=["GET"])
+@app.route("/api/health", methods=["GET"])
+def health():
+    with mt5_lock:
+        connected, status_msg = ensure_mt5_connected()
+        sym = resolve_gtc_gold_symbol() if connected else None
+        term = mt5.terminal_info() if connected else None
+        return jsonify({
+            "ok": connected and sym is not None,
+            "apiVersion": API_VERSION,
+            "mt5Connected": connected,
+            "status": status_msg,
+            "broker": term.company if term else None,
+            "brokerSymbol": sym,
+            "timestamp": int(time.time() * 1000)
+        })
 
-    # Verify existing connection is still alive
-    if MT5_INITIALIZED:
-        term = mt5.terminal_info()
-        if term is None or not term.connected:
-            mt5.shutdown()
-            MT5_INITIALIZED = False
+@app.route("/api/market", methods=["GET"])
+@app.route("/market", methods=["GET"])
+def get_market_data():
+    req_symbol = request.args.get("symbol", "XAUUSD").upper()
+    if req_symbol != "XAUUSD":
+        return jsonify({
+            "ok": False,
+            "error": "ONLY_XAUUSD_SUPPORTED",
+            "message": "AURA TREND AI is configured exclusively for GTC MT5 XAUUSD."
+        }), 400
 
-    if not MT5_INITIALIZED:
-        init_ok = mt5.initialize(path=MT5_TERMINAL_PATH) if MT5_TERMINAL_PATH else mt5.initialize()
-        if not init_ok:
-            err = mt5.last_error()
-            return False, f"MT5 initialize failed: {err}", symbol
-        MT5_INITIALIZED = True
+    with mt5_lock:
+        connected, status_msg = ensure_mt5_connected()
+        if not connected:
+            return jsonify({"ok": False, "status": "DATA_UNAVAILABLE", "error": status_msg}), 503
 
-    resolved = resolve_broker_symbol(symbol)
-    if not resolved:
-        return False, f"Symbol '{symbol}' not found in MT5 terminal", symbol
+        broker_symbol = resolve_gtc_gold_symbol()
+        if not broker_symbol:
+            return jsonify({"ok": False, "status": "SYMBOL_NOT_FOUND", "error": "XAUUSD not found in GTC MT5 Market Watch"}), 404
 
-    return True, "", resolved
-
-
-def get_mt5_payload(symbol: str = DEFAULT_SYMBOL, count: int = DEFAULT_CANDLES) -> dict:
-    clean_symbol = (symbol or DEFAULT_SYMBOL).strip().upper()
-    safe_count = max(20, min(int(count), 1000))
-
-    with MT5_LOCK:
-        ok, err_msg, broker_symbol = ensure_mt5_connected(clean_symbol)
-        if not ok:
-            return {"ok": False, "error": err_msg, "symbol": clean_symbol}
-
-        tick = mt5.symbol_info_tick(broker_symbol)
         sym_info = mt5.symbol_info(broker_symbol)
-        acc_info = mt5.account_info()
+        tick = mt5.symbol_info_tick(broker_symbol)
+        term = mt5.terminal_info()
 
-        if tick is None or sym_info is None or tick.bid <= 0 or tick.ask <= 0:
-            err = mt5.last_error()
-            return {
-                "ok": False,
-                "error": f"Failed to read live tick for {broker_symbol}: {err}",
-                "symbol": clean_symbol,
-            }
+        if sym_info is None or tick is None:
+            return jsonify({"ok": False, "status": "DATA_UNAVAILABLE", "error": "Failed to read MT5 symbol info or tick"}), 503
 
-        candles_by_tf = {}
-        for tf_label, tf_const in TIMEFRAME_MAP.items():
-            tf_sec = TIMEFRAME_SECONDS[tf_label]
-            rates = mt5.copy_rates_from_pos(broker_symbol, tf_const, 0, safe_count)
-            if rates is not None and len(rates) > 0:
-                candles_by_tf[tf_label] = [
-                    {
-                        "time": int(r["time"]) * 1000,
-                        "closeTime": (int(r["time"]) + tf_sec) * 1000,
-                        "open": float(r["open"]),
-                        "high": float(r["high"]),
-                        "low": float(r["low"]),
-                        "close": float(r["close"]),
-                        "volume": float(r["tick_volume"]),
-                        "isClosed": True,
-                    }
-                    for r in rates
-                ]
-                # Mark the final bar explicitly as still forming (in-progress)
-                candles_by_tf[tf_label][-1]["isClosed"] = False
-            else:
-                candles_by_tf[tf_label] = []
+        now_ms = int(time.time() * 1000)
+        tick_time_ms = int(tick.time_msc) if getattr(tick, "time_msc", 0) > 0 else int(tick.time) * 1000
+        tick_age_sec = round(max(0.0, (now_ms - tick_time_ms) / 1000.0), 2)
 
         digits = int(sym_info.digits)
-        point = float(sym_info.point) if sym_info.point else (10 ** -digits)
-        spread_val = round(float(tick.ask - tick.bid), digits)
-        spread_points = round(spread_val / point, 1) if point > 0 else 0
-        now_ms = int(time.time() * 1000)
-        tick_time_ms = int(tick.time_msc) if getattr(tick, "time_msc", 0) else int(tick.time) * 1000
+        bid = round(float(tick.bid), digits)
+        ask = round(float(tick.ask), digits)
+        if bid <= 0 or ask <= 0 or ask < bid:
+            return jsonify({"ok": False, "status": "INVALID_TICK", "error": "Invalid Bid/Ask values from MT5"}), 503
 
-        normalized_symbol = "XAUUSD" if ("XAU" in broker_symbol.upper() or "GOLD" in broker_symbol.upper()) else broker_symbol
+        spread = round(ask - bid, digits)
+        spread_points = round(spread / float(sym_info.point), 1) if sym_info.point > 0 else 0
+        mid_price = round((bid + ask) / 2.0, digits)
 
-        return {
+        # Fetch all 5 required timeframes in a single atomic response
+        candles_obj = {}
+        last_closed_map = {}
+        gap_warnings = []
+
+        for tf_key, (mt5_tf, tf_sec) in TF_MAP.items():
+            rates = mt5.copy_rates_from_pos(broker_symbol, mt5_tf, 0, 220)
+            formatted, last_closed_ts = format_candles(rates, tf_sec, tick_time_ms, digits)
+            candles_obj[tf_key] = formatted
+            last_closed_map[tf_key] = last_closed_ts
+            if len(formatted) >= 2:
+                diff_sec = (formatted[-1]["openTime"] - formatted[-2]["openTime"]) / 1000.0
+                if diff_sec > tf_sec * 3 and tf_key in ("1m", "5m", "15m"):
+                    gap_warnings.append(f"{tf_key} gap ({int(diff_sec)}s)")
+
+        is_stale = tick_age_sec > MAX_TICK_AGE_SEC
+        trade_mode = int(sym_info.trade_mode)
+        trading_enabled = trade_mode != mt5.SYMBOL_TRADE_MODE_DISABLED
+
+        return jsonify({
             "ok": True,
-            "symbol": normalized_symbol,
-            "mt5Symbol": broker_symbol,
-            "broker": getattr(acc_info, "server", "MT5 Terminal") if acc_info else "MT5 Terminal",
-            "login": getattr(acc_info, "login", None) if acc_info else None,
-            "bid": float(tick.bid),
-            "ask": float(tick.ask),
-            "mid": round((float(tick.bid) + float(tick.ask)) / 2, digits),
-            "spread": spread_val,
+            "apiVersion": API_VERSION,
+            "symbol": "XAUUSD",
+            "brokerSymbol": broker_symbol,
+            "broker": term.company if term else "GTC MT5",
+            "status": "DATA_STALE" if is_stale else ("MARKET_CLOSED" if not trading_enabled else "LIVE"),
+            "isStale": is_stale,
+            "tradingEnabled": trading_enabled,
+            "bid": bid,
+            "ask": ask,
+            "price": mid_price,
+            "spread": spread,
             "spreadPoints": spread_points,
-            "digits": digits,
             "tickTime": tick_time_ms,
-            "timestamp": now_ms,
-            "utcTime": datetime.now(timezone.utc).isoformat(),
-            "candles": candles_by_tf,
-        }
-
-
-class AuraBridgeHandler(BaseHTTPRequestHandler):
-    def _send_json(self, payload: dict, status_code: int = 200):
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status_code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "*")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_OPTIONS(self):
-        self._send_json({"ok": True}, 200)
-
-    def do_GET(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
-        query = parse_qs(parsed.query)
-
-        if path == "/market":
-            sym = query.get("symbol", [DEFAULT_SYMBOL])[0]
-            raw_count = query.get("count", [str(DEFAULT_CANDLES)])[0]
-            try:
-                count = int(raw_count)
-            except ValueError:
-                count = DEFAULT_CANDLES
-
-            payload = get_mt5_payload(sym, count)
-            self._send_json(payload, 200 if payload.get("ok") else 503)
-
-        elif path in ("/", "/health"):
-            self._send_json(
-                {
-                    "ok": True,
-                    "service": "AURA TREND AI - MT5 Python Bridge v2",
-                    "status": "running",
-                    "mt5Available": MT5_AVAILABLE,
-                    "mt5Initialized": MT5_INITIALIZED,
-                    "timeframes": list(TIMEFRAME_MAP.keys()),
-                    "endpoint": "/market?symbol=XAUUSD",
-                },
-                200,
-            )
-        else:
-            self._send_json({"ok": False, "error": "Not found"}, 404)
-
-    def log_message(self, format, *args):
-        return
-
-
-def main():
-    global MT5_INITIALIZED
-    print(f"Starting AURA TREND AI MT5 Bridge v2 on http://{HOST}:{PORT}/market ...")
-
-    if MT5_AVAILABLE:
-        with MT5_LOCK:
-            ok, msg, resolved = ensure_mt5_connected(DEFAULT_SYMBOL)
-            if ok:
-                print(f"MT5 connected & symbol '{resolved}' ready.")
-            else:
-                print(f"MT5 warning on startup: {msg}")
-    else:
-        print("Warning: MetaTrader5 library is not installed.")
-
-    server = ThreadingHTTPServer((HOST, PORT), AuraBridgeHandler)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopping MT5 Bridge...")
-    finally:
-        server.server_close()
-        with MT5_LOCK:
-            if MT5_AVAILABLE and MT5_INITIALIZED:
-                mt5.shutdown()
-                MT5_INITIALIZED = False
-
+            "serverTime": tick_time_ms,
+            "tickAgeSec": tick_age_sec,
+            "lastClosedCandleTime": last_closed_map,
+            "gapWarnings": gap_warnings,
+            "tick": {
+                "bid": bid,
+                "ask": ask,
+                "spread": spread,
+                "spreadPoints": spread_points,
+                "time": tick_time_ms,
+                "ageSec": tick_age_sec
+            },
+            "specs": {
+                "digits": digits,
+                "point": float(sym_info.point),
+                "tradeTickSize": float(sym_info.trade_tick_size),
+                "tradeTickValue": float(sym_info.trade_tick_value),
+                "contractSize": float(sym_info.trade_contract_size),
+                "volumeMin": float(sym_info.volume_min),
+                "volumeMax": float(sym_info.volume_max),
+                "volumeStep": float(sym_info.volume_step),
+                "stopsLevel": int(sym_info.trade_stops_level),
+                "freezeLevel": int(sym_info.trade_freeze_level)
+            },
+            "candles": candles_obj
+        })
 
 if __name__ == "__main__":
-    main()
+    host = os.getenv("MT5_BRIDGE_HOST", "127.0.0.1")
+    port = int(os.getenv("MT5_BRIDGE_PORT", "8765"))
+    print(f"[AURA MT5 BRIDGE {API_VERSION}] Running on http://{host}:{port} (GTC XAUUSD ONLY)")
+    app.run(host=host, port=port, debug=False, threaded=True)

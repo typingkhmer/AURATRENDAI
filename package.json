@@ -1,15 +1,20 @@
 {
-  "name": "aura-trend-ai-gold-api",
-  "version": "2.0.0",
-  "private": true,
-  "type": "module",
+  "name": "aura-trend-ai-server",
+  "version": "3.0.0",
+  "description": "AURA TREND AI Institutional Gold (GTC MT5 XAUUSD) Backend, Transactional Ledger & Performance Engine",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js"
+    "check": "node --check server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   },
   "dependencies": {
     "cors": "^2.8.5",
-    "express": "^4.21.0"
+    "express": "^4.21.1",
+    "express-rate-limit": "^7.4.1",
+    "helmet": "^8.0.0"
   }
 }

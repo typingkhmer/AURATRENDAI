@@ -57,41 +57,44 @@ def mt5_timeframe_constant(label):
 
 
 def resolve_symbol(requested):
-    """Resolve the exact broker symbol; prefer the explicitly configured name."""
-    wanted = (requested or DEFAULT_SYMBOL).strip()
-    if not wanted:
-        wanted = "XAUUSD"
+    """Resolve only an exact symbol or one unambiguous gold match.
 
-    # First try the exact requested name, then common gold symbol variants.
-    candidates = [wanted]
-    if "XAU" in wanted.upper() or "GOLD" in wanted.upper():
-        candidates += ["XAUUSD", "XAUUSDm", "XAUUSD.pro", "XAUUSD.raw", "GOLD", "GOLD#"]
+    Never select the first arbitrary symbol containing XAU/GOLD: some brokers
+    expose multiple gold contracts (spot, futures, mini, or alternate suffixes).
+    """
+    wanted = (requested or DEFAULT_SYMBOL).strip() or "XAUUSD"
 
-    seen = set()
-    for candidate in candidates:
-        if candidate in seen:
-            continue
-        seen.add(candidate)
-        info = mt5.symbol_info(candidate)
-        if info is not None:
-            if not info.visible and not mt5.symbol_select(candidate, True):
-                continue
-            return candidate
+    # Explicit exact symbol always wins.
+    info = mt5.symbol_info(wanted)
+    if info is not None:
+        if not info.visible and not mt5.symbol_select(wanted, True):
+            return None
+        return wanted
 
-    # If the broker uses an unknown suffix, search all terminal symbols.
-    all_symbols = mt5.symbols_get()
-    if all_symbols:
-        is_gold = "XAU" in wanted.upper() or "GOLD" in wanted.upper()
-        for item in all_symbols:
-            name = item.name
-            upper = name.upper()
-            if (is_gold and ("XAU" in upper or "GOLD" in upper)) or (
-                not is_gold and upper == wanted.upper()
-            ):
-                if not item.visible:
-                    mt5.symbol_select(name, True)
-                return name
-    return None
+    is_gold = "XAU" in wanted.upper() or "GOLD" in wanted.upper()
+    if not is_gold:
+        return None
+
+    all_symbols = mt5.symbols_get() or []
+    matches = []
+    for item in all_symbols:
+        name = item.name
+        upper = name.upper()
+        if "XAU" in upper or "GOLD" in upper:
+            matches.append(name)
+
+    # If there is exactly one possible gold symbol, use it. If several exist,
+    # stop and require MT5_SYMBOL to be set to the exact GTC Market Watch name.
+    if len(matches) != 1:
+        return None
+
+    selected = matches[0]
+    selected_info = mt5.symbol_info(selected)
+    if selected_info is None:
+        return None
+    if not selected_info.visible and not mt5.symbol_select(selected, True):
+        return None
+    return selected
 
 
 def ensure_connected(requested_symbol):
@@ -118,10 +121,20 @@ def ensure_connected(requested_symbol):
 
     resolved = resolve_symbol(requested_symbol)
     if not resolved:
-        return False, (
-            f"Gold symbol '{requested_symbol}' was not found. Open Market Watch in MT5 "
-            "and check the exact GTC symbol name (including any suffix)."
-        ), None
+        wanted = (requested_symbol or DEFAULT_SYMBOL).strip()
+        matches = []
+        if "XAU" in wanted.upper() or "GOLD" in wanted.upper():
+            matches = [item.name for item in (mt5.symbols_get() or [])
+                       if "XAU" in item.name.upper() or "GOLD" in item.name.upper()]
+        if len(matches) > 1:
+            detail = ", ".join(matches[:20])
+            message = (f"Multiple gold symbols found: {detail}. Set MT5_SYMBOL to the exact "
+                       "GTC spot-gold symbol shown in Market Watch, then restart the bridge.")
+        else:
+            message = (f"Exact symbol '{wanted}' was not found. Open GTC MT5 Market Watch, "
+                       "copy the exact spot-gold symbol (including suffix), set MT5_SYMBOL, "
+                       "and restart the bridge.")
+        return False, message, None
 
     return True, "", resolved
 
@@ -225,6 +238,7 @@ def market_payload(requested_symbol=DEFAULT_SYMBOL, timeframe="5m", count=DEFAUL
             "spread": spread,
             "spreadPoints": round(spread / point, 1) if point > 0 else 0,
             "digits": digits,
+            "point": point,
             "tickTime": tick_time_ms,
             "tickAgeMs": tick_age_ms,
             "timestamp": now_ms,
@@ -244,7 +258,7 @@ def market_payload(requested_symbol=DEFAULT_SYMBOL, timeframe="5m", count=DEFAUL
 
 
 class BridgeHandler(BaseHTTPRequestHandler):
-    server_version = "AURA-MT5-Bridge/3.0"
+    server_version = "AURA-MT5-Bridge/4.0"
 
     def send_json(self, payload, status=200):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -268,7 +282,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if parsed.path in ("/", "/health"):
             self.send_json({
                 "ok": True,
-                "service": "AURA TREND AI - MT5 Python Bridge v3",
+                "service": "AURA TREND AI - MT5 Python Bridge v4",
                 "status": "running",
                 "mt5Available": MT5_AVAILABLE,
                 "mt5Initialized": INITIALIZED,
@@ -300,7 +314,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
 def main():
     global INITIALIZED
-    print(f"AURA MT5 Bridge v3 starting at http://{HOST}:{PORT}")
+    print(f"AURA MT5 Bridge v4 starting at http://{HOST}:{PORT}")
     print(f"Configured symbol: {DEFAULT_SYMBOL}")
 
     if not MT5_AVAILABLE:

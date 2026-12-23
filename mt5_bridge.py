@@ -1,21 +1,3 @@
-#!/usr/bin/env python3
-"""
-AURA TREND AI - GTC MetaTrader 5 Market Data Bridge
-Read-only market-data bridge. It does NOT place, modify, or close trades.
-
-Install:
-    py -m pip install MetaTrader5
-
-Run:
-    py aura_mt5_bridge.py
-
-Optional environment variables:
-    MT5_TERMINAL_PATH   Full path to terminal64.exe (leave empty to use default)
-    MT5_BRIDGE_HOST     Default: 127.0.0.1
-    MT5_BRIDGE_PORT     Default: 8765
-    MT5_SYMBOL          Exact broker symbol, e.g. XAUUSD or XAUUSDm
-    MT5_CANDLES_COUNT   Default: 220
-"""
 
 import json
 import os
